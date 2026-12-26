@@ -184,12 +184,39 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           future: details,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-            if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(snapshot.error.toString())));
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline_rounded, size: 34, color: muted),
+                      const SizedBox(height: 10),
+                      Text(snapshot.error.toString(), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: reload,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Qayta urinish'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: Text('Mijoz ma’lumoti topilmadi.'));
+            }
             final data = snapshot.data!;
             final customer = data['customer'] as Customer;
             final history = (data['history'] as List).cast<JsonMap>();
             final paymentRows = (data['payments'] as List).cast<JsonMap>();
             final promiseRows = (data['promises'] as List).cast<JsonMap>();
+            final warnings = (data['warnings'] as List?)
+                    ?.map((item) => item.toString())
+                    .toList() ??
+                const <String>[];
             final offline = data['offline'] == true;
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
@@ -223,6 +250,23 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   icon: const Icon(Icons.edit_location_alt_outlined),
                   label: const Text('Telefon va manzilni tahrirlash'),
                 ),
+                if (warnings.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF8E8),
+                      border: Border.all(color: const Color(0xFFEAD7A6)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Mijoz kartasi ochildi, lekin ayrim tarix bo‘limlari yuklanmadi: ' +
+                          warnings.join(', ') +
+                          '. Sahifani yangilab qayta tekshiring.',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF765313)),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 const _SectionTitle('Mijoz haqida'),
                 const SizedBox(height: 8),
