@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest APK build. A new commit supersedes older builds.
+concurrency:
+  group: undiruv-flutter-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
