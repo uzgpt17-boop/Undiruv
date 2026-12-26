@@ -163,16 +163,33 @@ class OfflineOperation {
   final String? lastError;
 }
 
-String money(num? value) => NumberFormat('#,##0.##', 'uz_UZ').format(value ?? 0) + ' so‘m';
+String money(num? value) {
+  final amount = value ?? 0;
+  try {
+    return NumberFormat('#,##0.##', 'uz_UZ').format(amount) + ' so‘m';
+  } catch (_) {
+    return amount.toString() + ' so‘m';
+  }
+}
 
 String dateTimeUz(dynamic raw) {
   if (raw == null) return '—';
   final date = DateTime.tryParse(raw.toString());
-  return date == null ? raw.toString() : DateFormat('dd.MM.yyyy HH:mm', 'uz_UZ').format(date.toLocal());
+  if (date == null) return raw.toString();
+  try {
+    return DateFormat('dd.MM.yyyy HH:mm', 'uz_UZ').format(date.toLocal());
+  } catch (_) {
+    return date.toLocal().toString();
+  }
 }
 
 String dateUz(dynamic raw) {
   if (raw == null) return '—';
   final date = DateTime.tryParse(raw.toString());
-  return date == null ? raw.toString() : DateFormat('dd.MM.yyyy', 'uz_UZ').format(date);
+  if (date == null) return raw.toString();
+  try {
+    return DateFormat('dd.MM.yyyy', 'uz_UZ').format(date);
+  } catch (_) {
+    return date.toLocal().toString();
+  }
 }
