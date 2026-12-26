@@ -331,13 +331,9 @@ class AppController extends ChangeNotifier {
     } else {
       customers = [...customers, customer];
     }
-    if (profile != null) {
-      await _local.replaceRecords(
-        profile!.userId,
-        'customers',
-        customers.map((item) => item.toJson()).toList(),
-      );
-    }
+    // The full offline portfolio is persisted by refreshAll(). Rewriting
+    // hundreds of encrypted customer rows whenever one profile is opened
+    // blocks the detail screen, so keep this single-row refresh in memory.
   }
 
   Future<JsonMap> customerDetails(String contractId) async {
