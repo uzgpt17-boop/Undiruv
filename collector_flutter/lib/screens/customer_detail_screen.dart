@@ -14,15 +14,100 @@ class CustomerDetailScreen extends StatefulWidget {
 }
 
 class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
-  late Future<JsonMap> details;
+  Customer? _customer;
+  bool _loading = true;
+  bool _offline = false;
+  String? _loadError;
+  List<JsonMap> _history = const [];
+  List<JsonMap> _paymentRows = const [];
+  List<JsonMap> _promiseRows = const [];
+  List<String> _warnings = const [];
 
   @override
   void initState() {
     super.initState();
-    details = widget.controller.customerDetails(widget.contractId);
+    _customer = _findCachedCustomer();
+    _loadDetails();
   }
 
-  void reload() => setState(() => details = widget.controller.customerDetails(widget.contractId));
+  Customer? _findCachedCustomer() {
+    for (final customer in widget.controller.customers) {
+      if (customer.contractId.trim() == widget.contractId.trim()) {
+        return customer;
+      }
+    }
+    return null;
+  }
+
+  List<JsonMap> _safeRows(dynamic value) {
+    if (value is! Iterable) return const [];
+    return value
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  double? _safeNumber(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().replaceAll(',', '.') ?? '');
+  }
+
+  Future<void> _loadDetails() async {
+    if (_customer == null) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    } else {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+
+    try {
+      final data = await widget.controller.customerDetails(widget.contractId);
+      final rawCustomer = data['customer'];
+      final Customer loadedCustomer;
+      if (rawCustomer is Customer) {
+        loadedCustomer = rawCustomer;
+      } else if (rawCustomer is Map) {
+        loadedCustomer = Customer.fromJson(
+          Map<String, dynamic>.from(rawCustomer),
+        );
+      } else {
+        throw const FormatException(
+          'Server mijoz kartasi uchun yaroqli ma’lumot qaytarmadi.',
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _customer = loadedCustomer;
+        _history = _safeRows(data['history']);
+        _paymentRows = _safeRows(data['payments']);
+        _promiseRows = _safeRows(data['promises']);
+        _warnings = data['warnings'] is Iterable
+            ? (data['warnings'] as Iterable)
+                .map((item) => item.toString())
+                .toList()
+            : const [];
+        _offline = data['offline'] == true;
+        _loadError = null;
+        _loading = false;
+      });
+    } catch (error, stackTrace) {
+      debugPrint('UNDIRUV customer detail load failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _loadError = error.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  void reload() => _loadDetails();
 
   Future<void> showPayment(Customer customer) async {
     final amount = TextEditingController();
@@ -186,45 +271,74 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Mijoz kartasi')),
-        body: FutureBuilder<JsonMap>(
-          future: details,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-            if (snapshot.hasError) {
+        appBar: AppBar(
+          title: const Text('Mijoz kartasi'),
+          actions: [
+            IconButton(
+              tooltip: 'Ma’lumotlarni yangilash',
+              onPressed: _loading ? null : reload,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: Builder(
+          builder: (context) {
+            final customer = _customer;
+            if (customer == null) {
+              if (_loading) {
+                return const Center(child: CircularProgressIndicator());
+              }
               return Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline_rounded, size: 34, color: muted),
-                      const SizedBox(height: 10),
-                      Text(snapshot.error.toString(), textAlign: TextAlign.center),
+                      const Icon(
+                        Icons.person_search_rounded,
+                        size: 42,
+                        color: muted,
+                      ),
                       const SizedBox(height: 12),
-                      OutlinedButton.icon(
+                      const Text(
+                        'Mijoz kartasini ochib bo‘lmadi',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _loadError ?? 'Mijoz ma’lumoti topilmadi.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
                         onPressed: reload,
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text('Qayta urinish'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        child: const Text('Mijozlar ro‘yxatiga qaytish'),
                       ),
                     ],
                   ),
                 ),
               );
             }
-            if (!snapshot.hasData) {
-              return const Center(child: Text('Mijoz ma’lumoti topilmadi.'));
-            }
-            final data = snapshot.data!;
-            final customer = data['customer'] as Customer;
-            final history = (data['history'] as List).cast<JsonMap>();
-            final paymentRows = (data['payments'] as List).cast<JsonMap>();
-            final promiseRows = (data['promises'] as List).cast<JsonMap>();
-            final warnings = (data['warnings'] as List?)
-                    ?.map((item) => item.toString())
-                    .toList() ??
-                const <String>[];
-            final offline = data['offline'] == true;
+
+            final history = _history;
+            final paymentRows = _paymentRows;
+            final promiseRows = _promiseRows;
+            final warnings = <String>[
+              ..._warnings,
+              if (_loadError != null)
+                'Serverdan yangilashda xatolik: $_loadError',
+            ];
+            final offline = _offline;
+
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
               children: [
@@ -314,7 +428,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 if (paymentRows.isEmpty) const _EmptyCard(text: 'To‘lovlar tarixi topilmadi.')
                 else
                   ...paymentRows.map((row) => _HistoryCard(
-                        title: money((row['amount'] as num?)?.toDouble()),
+                        title: money(_safeNumber(row['amount'])),
                         subtitle: dateTimeUz(row['received_at']) + ' · ' + _paymentStatus(row['status']),
                         note: row['note']?.toString(),
                       )),
@@ -324,9 +438,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 if (history.isEmpty) const _EmptyCard(text: 'Qarz tarixi serverda mavjud emas yoki offline rejimdasiz.')
                 else
                   ...history.map((row) => _HistoryCard(
-                        title: 'Yangi qarz: ' + money((row['new_debt'] as num?)?.toDouble()),
-                        subtitle: dateTimeUz(row['recorded_at']) + ' · Farq: ' + money((row['delta'] as num?)?.toDouble()),
-                        note: 'Avvalgi qarz: ' + money((row['previous_debt'] as num?)?.toDouble()),
+                        title: 'Yangi qarz: ' + money(_safeNumber(row['new_debt'])),
+                        subtitle: dateTimeUz(row['recorded_at']) + ' · Farq: ' + money(_safeNumber(row['delta'])),
+                        note: 'Avvalgi qarz: ' + money(_safeNumber(row['previous_debt'])),
                       )),
                 const SizedBox(height: 20),
                 const _SectionTitle('To‘lov va’dalari'),
@@ -343,6 +457,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             );
           },
         ),
+      );
+
+
       );
 
   String _paymentStatus(dynamic status) {
