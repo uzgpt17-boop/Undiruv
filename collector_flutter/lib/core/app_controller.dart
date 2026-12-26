@@ -321,31 +321,29 @@ class AppController extends ChangeNotifier {
   }
 
   Future<JsonMap> customerDetails(String contractId) async {
-    Customer? customer =
-        customers.where((item) => item.contractId == contractId).firstOrNull;
+    // Start with the already-loaded, RLS-filtered customer list. This makes
+    // opening a card independent from a second search request.
+    Customer? customer = customers
+        .where((item) => item.contractId.trim() == contractId.trim())
+        .firstOrNull;
+    final lookupErrors = <String>[];
 
     if (online) {
-      // The assigned-customer RPC is the same RLS-aware source used by the
-      // customer list. Do not depend on a separate direct table lookup here.
+      // Fetch the exact row through the authenticated Data API. This query
+      // still obeys the employee's SELECT RLS policy; it does not elevate
+      // privileges or bypass row-level security.
       try {
-        final response = await db.rpc('search_customers_filtered', params: {
-          'p_search': contractId,
-          'p_category': null,
-          'p_limit': 60,
-          'p_offset': 0,
-        }).timeout(const Duration(seconds: 6));
-        final rows = (response as List)
-            .map((item) => Map<String, dynamic>.from(item as Map))
-            .toList();
-        final match = rows
-            .where((row) => row['contract_id']?.toString() == contractId)
-            .firstOrNull;
-        if (match != null) {
-          final latestCustomer = Customer.fromJson(match);
-          customer = latestCustomer;
+        final row = await db
+            .from('customers')
+            .select('*')
+            .eq('contract_id', contractId)
+            .limit(1)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 10));
+        if (row != null) {
+          customer = Customer.fromJson(Map<String, dynamic>.from(row));
           customers = customers
-              .map((item) =>
-                  item.contractId == contractId ? latestCustomer : item)
+              .map((item) => item.contractId == contractId ? customer! : item)
               .toList();
           if (profile != null) {
             await _local.replaceRecords(
@@ -355,71 +353,112 @@ class AppController extends ChangeNotifier {
             );
           }
         }
-      } catch (_) {
-        // A cached assigned-customer record still lets the card open safely.
+      } catch (error) {
+        lookupErrors.add('Mijoz jadvalidan olish: ${error.toString()}');
       }
 
-      if (customer != null) {
-        final warnings = <String>[];
-
-        Future<List<JsonMap>> readRows(
-          Future<List<Map<String, dynamic>>> Function() load,
-          String label,
-        ) async {
-          try {
-            final rows = await load().timeout(const Duration(seconds: 8));
-            return rows
-                .map((row) => Map<String, dynamic>.from(row))
+      // Compatibility fallback for deployments where direct table SELECT is
+      // intentionally unavailable but the assigned-customer RPC is allowed.
+      if (customer == null) {
+        try {
+          final response = await db.rpc('search_customers_filtered', params: {
+            'p_search': contractId,
+            'p_category': null,
+            'p_limit': 60,
+            'p_offset': 0,
+          }).timeout(const Duration(seconds: 10));
+          if (response is List) {
+            final rows = response
+                .whereType<Map>()
+                .map((item) => Map<String, dynamic>.from(item))
                 .toList();
-          } catch (_) {
-            warnings.add(label);
-            return <JsonMap>[];
+            final match = rows
+                .where((row) => row['contract_id']?.toString().trim() == contractId.trim())
+                .firstOrNull;
+            if (match != null) {
+              customer = Customer.fromJson(match);
+              customers = customers
+                  .map((item) => item.contractId == contractId ? customer! : item)
+                  .toList();
+              if (profile != null) {
+                await _local.replaceRecords(
+                  profile!.userId,
+                  'customers',
+                  customers.map((item) => item.toJson()).toList(),
+                );
+              }
+            }
+          } else {
+            lookupErrors.add('Mijoz qidiruv xizmati kutilmagan javob qaytardi.');
           }
+        } catch (error) {
+          lookupErrors.add('Mijoz qidiruv xizmati: ${error.toString()}');
         }
-
-        final result = await Future.wait<List<JsonMap>>([
-          readRows(
-            () => db
-                .from('customer_debt_history')
-                .select('*')
-                .eq('contract_id', contractId)
-                .order('recorded_at', ascending: false)
-                .limit(20),
-            'qarz tarixi',
-          ),
-          readRows(
-            () => db
-                .from('payments')
-                .select('id,amount,received_at,status,note')
-                .eq('contract_id', contractId)
-                .order('received_at', ascending: false)
-                .limit(20),
-            'to‘lovlar tarixi',
-          ),
-          readRows(
-            () => db
-                .from('customer_payment_promises')
-                .select('id,employee_id,due_date,note,status,created_at,completed_at')
-                .eq('contract_id', contractId)
-                .order('created_at', ascending: false)
-                .limit(20),
-            'to‘lov va’dalari',
-          ),
-        ]);
-
-        return {
-          'customer': customer,
-          'history': result[0],
-          'payments': result[1],
-          'promises': result[2],
-          'warnings': warnings,
-          'offline': false,
-        };
       }
+
+      if (customer == null) {
+        throw Exception(
+          'Mijoz kartasi yuklanmadi. Bu shartnoma yig‘uvchi portfeliga biriktirilmagan yoki serverdan o‘qishga ruxsat yo‘q.'
+          '${lookupErrors.isEmpty ? '' : '\\nTafsilot: ${lookupErrors.join(' | ')}'}',
+        );
+      }
+
+      final warnings = <String>[];
+      Future<List<JsonMap>> readRows(
+        Future<List<Map<String, dynamic>>> Function() load,
+        String label,
+      ) async {
+        try {
+          final rows = await load().timeout(const Duration(seconds: 8));
+          return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        } catch (error) {
+          warnings.add('$label (${error.toString()})');
+          return <JsonMap>[];
+        }
+      }
+
+      final result = await Future.wait<List<JsonMap>>([
+        readRows(
+          () => db
+              .from('customer_debt_history')
+              .select('*')
+              .eq('contract_id', contractId)
+              .order('recorded_at', ascending: false)
+              .limit(20),
+          'qarz tarixi',
+        ),
+        readRows(
+          () => db
+              .from('payments')
+              .select('id,amount,received_at,status,note')
+              .eq('contract_id', contractId)
+              .order('received_at', ascending: false)
+              .limit(20),
+          'to‘lovlar tarixi',
+        ),
+        readRows(
+          () => db
+              .from('customer_payment_promises')
+              .select('id,employee_id,due_date,note,status,created_at,completed_at')
+              .eq('contract_id', contractId)
+              .order('created_at', ascending: false)
+              .limit(20),
+          'to‘lov va’dalari',
+        ),
+      ]);
+
+      return {
+        'customer': customer,
+        'history': result[0],
+        'payments': result[1],
+        'promises': result[2],
+        'warnings': warnings,
+        'offline': false,
+      };
     }
 
     if (customer == null) {
-      throw Exception('Mijoz ma’lumoti topilmadi. Ro‘yxatni yangilab qayta urinib ko‘ring.');
+      throw Exception('Mijoz ma’lumoti topilmadi. Internetni tekshirib, portfelni yangilang.');
     }
     return {
       'customer': customer,
