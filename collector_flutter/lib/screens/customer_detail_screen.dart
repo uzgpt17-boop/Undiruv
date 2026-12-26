@@ -5,9 +5,15 @@ import '../core/models.dart';
 import '../main.dart';
 
 class CustomerDetailScreen extends StatefulWidget {
-  const CustomerDetailScreen({super.key, required this.controller, required this.contractId});
+  const CustomerDetailScreen({
+    super.key,
+    required this.controller,
+    required this.contractId,
+    this.initialCustomer,
+  });
   final AppController controller;
   final String contractId;
+  final Customer? initialCustomer;
 
   @override
   State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
@@ -27,7 +33,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _customer = _findCachedCustomer();
+    _customer = widget.initialCustomer ?? _findCachedCustomer();
     _loadDetails();
   }
 
@@ -57,7 +63,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     _loading = true;
     _loadError = null;
     try {
-      final data = await widget.controller.customerDetails(widget.contractId);
+      final data = await widget.controller.customerDetails(
+        widget.contractId,
+        initialCustomer: _customer ?? widget.initialCustomer,
+      );
       final rawCustomer = data['customer'];
       final Customer loadedCustomer;
       if (rawCustomer is Customer) {
