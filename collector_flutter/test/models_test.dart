@@ -19,6 +19,26 @@ void main() {
       expect(customer.isActive, isTrue);
     });
 
+    test('parses numeric strings and keeps formatters safe', () {
+      final customer = Customer.fromJson({
+        'contract_id': 'CN-003',
+        'customer_name': 'Test',
+        'current_debt': '450000.75',
+        'schedule_debt': '500000',
+        'monthly_payment': 25000,
+        'is_active': true,
+        'phone_numbers': '+998901112233',
+      });
+
+      expect(customer.currentDebt, 450000.75);
+      expect(customer.scheduleDebt, 500000);
+      expect(customer.monthlyPayment, 25000);
+      expect(customer.phoneNumbers, isEmpty);
+      expect(money(customer.currentDebt), contains('so‘m'));
+      expect(dateUz('2026-12-26'), isNotEmpty);
+      expect(dateTimeUz('not-a-date'), 'not-a-date');
+    });
+
     test('handles missing optional data safely', () {
       final customer = Customer.fromJson({
         'contract_id': 'CN-002',
