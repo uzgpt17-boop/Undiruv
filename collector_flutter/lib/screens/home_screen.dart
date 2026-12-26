@@ -223,7 +223,13 @@ class _CustomersPageState extends State<CustomersPage> {
                   padding: const EdgeInsets.only(bottom: 9),
                   child: _CustomerTile(
                     customer: c,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CustomerDetailScreen(controller: widget.controller, contractId: c.contractId))),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => CustomerDetailScreen(
+                        controller: widget.controller,
+                        contractId: c.contractId,
+                        initialCustomer: c,
+                      ),
+                    )),
                   ),
                 )),
         ],
