@@ -485,25 +485,21 @@ class AppController extends ChangeNotifier {
     };
 
     var savedOnline = false;
+    String? serverPaymentId;
     if (online) {
       try {
         // The operation UUID makes a retry safe if the request reaches the
         // database but the network drops before the response reaches the app.
-        final paymentId = await db.rpc('record_customer_payment_offline', params: {
+        final response = await db.rpc('record_customer_payment_offline', params: {
           'p_contract_id': customer.contractId,
           'p_amount': amount,
           'p_note': note.trim().isEmpty ? null : note.trim(),
           'p_operation_id': operationId,
         }).timeout(const Duration(seconds: 20));
-        await _cachePaymentRow(
-          id: paymentId?.toString() ?? 'local:$operationId',
-          operationId: operationId,
-          contractId: customer.contractId,
-          amount: amount,
-          note: note,
-          receivedAt: receivedAt,
-          status: 'collected',
-        );
+        serverPaymentId = response?.toString();
+        // From this line on the payment is confirmed by the database.
+        // Local-cache or subsequent refresh failures must never make the
+        // operator believe that the payment itself failed.
         savedOnline = true;
       } catch (error) {
         // Database validation/permission errors must be shown to the user.
@@ -520,9 +516,24 @@ class AppController extends ChangeNotifier {
     }
 
     if (savedOnline) {
-      await _applyLocalDebt(customer.contractId, -amount);
-      // A successful payment must remain successful even when a separate
-      // dashboard/portfolio refresh fails afterwards.
+      try {
+        await _cachePaymentRow(
+          id: serverPaymentId ?? 'local:$operationId',
+          operationId: operationId,
+          contractId: customer.contractId,
+          amount: amount,
+          note: note,
+          receivedAt: receivedAt,
+          status: 'collected',
+        );
+        await _applyLocalDebt(customer.contractId, -amount);
+      } catch (cacheError) {
+        errorMessage =
+            'To‘lov serverga saqlandi. Telefon keshi yangilanmadi: $cacheError';
+        _notify();
+      }
+      // A successful payment must remain successful even when local cache,
+      // dashboard, portfolio, or history refresh fails afterwards.
       try {
         await refreshAll();
       } catch (refreshError) {
