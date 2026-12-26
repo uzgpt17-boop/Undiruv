@@ -283,7 +283,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   ('Portfel izohi', customer.sourceLastNote),
                   ('Avvalgi portfel qarzi', customer.lastPortfolioDebt == null ? null : money(customer.lastPortfolioDebt)),
                   ('Oxirgi portfel yangilanishi', dateTimeUz(customer.lastPortfolioImportedAt)),
-                  ('Kartochka yangilangan', dateTimeUz(customer.updatedAt)),
+                  ('Kartochka oxirgi o‘zgargan vaqt', dateTimeUz(customer.updatedAt)),
+                  ('Mijoz holati', customer.isActive ? 'Faol' : 'Faol emas'),
                 ]),
                 const SizedBox(height: 20),
                 const _SectionTitle('To‘lovlar tarixi'),
@@ -359,14 +360,20 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(16)),
-        child: Column(children: items.where((x) => x.$2 != null && x.$2!.trim().isNotEmpty && x.$2 != '—').map((x) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(flex: 4, child: Text(x.$1, style: const TextStyle(fontSize: 11, color: muted))),
-                const SizedBox(width: 12),
-                Expanded(flex: 6, child: Text(x.$2!, textAlign: TextAlign.end, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
-              ]),
-            )).toList()),
+        child: Column(children: items.asMap().entries.map((entry) {
+          final item = entry.value;
+          final value = (item.$2 == null || item.$2!.trim().isEmpty || item.$2 == '—')
+              ? '—'
+              : item.$2!;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 4, child: Text(item.$1, style: const TextStyle(fontSize: 11, color: muted))),
+              const SizedBox(width: 12),
+              Expanded(flex: 6, child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+            ]),
+          );
+        }).toList()),
       );
 }
 
