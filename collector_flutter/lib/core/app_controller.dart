@@ -45,6 +45,16 @@ class SecureSupabaseStorage extends LocalStorage {
 
 class AppController extends ChangeNotifier {
   AppController._();
+
+  @visibleForTesting
+  factory AppController.forTesting({
+    List<Customer> initialCustomers = const [],
+  }) {
+    final controller = AppController._();
+    controller.customers = [...initialCustomers];
+    return controller;
+  }
+
   static final AppController instance = AppController._();
 
   final LocalStore _local = LocalStore.instance;
