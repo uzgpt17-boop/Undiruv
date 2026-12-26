@@ -1,13 +1,8 @@
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const root = process.cwd();
 await mkdir('www/vendor', { recursive: true });
 await copyFile('index.html', 'www/index.html');
-const supabasePath = require.resolve('@supabase/supabase-js/dist/umd/supabase.js');
-const xlsxPath = require.resolve('xlsx/dist/xlsx.full.min.js');
-await copyFile(supabasePath, 'www/vendor/supabase.js');
-await copyFile(xlsxPath, 'www/vendor/xlsx.full.min.js');
+await copyFile('node_modules/@supabase/supabase-js/dist/umd/supabase.js', 'www/vendor/supabase.js');
+await copyFile('node_modules/xlsx/dist/xlsx.full.min.js', 'www/vendor/xlsx.full.min.js');
 await copyFile('mobile/offline-runtime.js', 'www/offline-runtime.js');
 let html = await readFile('www/index.html', 'utf8');
 html = html.replace('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0', './vendor/supabase.js');
