@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:undiruv_collector/core/models.dart';
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('uz_UZ');
+  });
+
   group('Customer model', () {
     test('parses the portfolio record and phones', () {
       final customer = Customer.fromJson({
@@ -35,7 +40,8 @@ void main() {
       expect(customer.monthlyPayment, 25000);
       expect(customer.phoneNumbers, isEmpty);
       expect(money(customer.currentDebt), contains('so‘m'));
-      expect(dateUz('2026-12-26'), isNotEmpty);
+      expect(dateUz('2026-12-26'), '26.12.2026');
+      expect(dateTimeUz('2026-12-26T09:05:00Z'), contains('26.12.2026'));
       expect(dateTimeUz('not-a-date'), 'not-a-date');
     });
 
