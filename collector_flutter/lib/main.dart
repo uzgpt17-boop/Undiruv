@@ -11,6 +11,14 @@ const Color muted = Color(0xFF777E87);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Never leave a broken widget subtree looking like a blank white page.
+  // Show a readable diagnostic fallback and keep the route recoverable.
+  ErrorWidget.builder = (details) {
+    debugPrint('UNDIRUV Flutter build error: ${details.exceptionAsString()}');
+    return _BuildErrorFallback(details: details);
+  };
+
   final controller = AppController.instance;
   String? startupError;
   try {
@@ -114,6 +122,57 @@ class UndiruvApp extends StatelessWidget {
                 return HomeScreen(controller: controller);
               },
             ),
+    );
+  }
+}
+
+class _BuildErrorFallback extends StatelessWidget {
+  const _BuildErrorFallback({required this.details});
+
+  final FlutterErrorDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = details.exceptionAsString();
+    return Material(
+      color: Colors.white,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 42,
+                  color: Color(0xFFB42318),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Bu oynani ko‘rsatishda xatolik yuz berdi',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF667085)),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Mijozlar ro‘yxatiga qaytish'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
