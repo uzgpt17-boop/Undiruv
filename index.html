@@ -424,7 +424,7 @@ async function openCustomer(contractId){
   const customerName=$('editCustomerName').value.trim();
   if(!customerName){toast('Mijozning F.I.Sh. maydoni bo‘sh bo‘lmasin',true);return}
   const parseOptionalNumber=(raw,label)=>{
-   const valueText=raw.trim().replace(/\\s/g,'').replace(',','.');
+   const valueText=raw.trim().replace(/\s/g,'').replace(',','.');
    if(!valueText)return null;
    const value=Number(valueText);
    if(!Number.isFinite(value)||value<0)throw new Error(label+' qiymatini 0 yoki undan yuqori kiriting');
@@ -435,7 +435,7 @@ async function openCustomer(contractId){
    scheduleDebt=parseOptionalNumber($('editCustomerScheduleDebt').value,'Grafik bo‘yicha qarz');
    monthlyPayment=parseOptionalNumber($('editCustomerMonthlyPayment').value,'Oylik to‘lov');
   }catch(e){toast(e.message,true);return}
-  const phones=$('editCustomerPhones').value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
+  const phones=$('editCustomerPhones').value.split(/[;,\n]/).map(x=>x.trim()).filter(Boolean);
   const payload={
    customer_name:customerName,
    category:$('editCustomerCategory').value.trim()||null,
@@ -460,7 +460,7 @@ async function openCustomer(contractId){
   }catch(e){toast(e.message||'Mijozni yangilashda xatolik',true)}
   finally{if($('saveCustomerProfile'))$('saveCustomerProfile').disabled=false}
  };
- if($('saveCustomerContact'))$('saveCustomerContact').onclick=async()=>{const address=$('editCustomerAddress').value.trim();const phones=$('editCustomerPhones').value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);const b=$('saveCustomerContact');b.disabled=true;try{const {error}=await db.rpc('update_customer_contact',{p_contract_id:c.contract_id,p_address:address,p_phone_numbers:phones});if(error)throw error;toast('Mijoz telefon va manzil ma’lumotlari saqlandi');closeModal();await loadCustomers()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
+ if($('saveCustomerContact'))$('saveCustomerContact').onclick=async()=>{const address=$('editCustomerAddress').value.trim();const phones=$('editCustomerPhones').value.split(/[;,\n]/).map(x=>x.trim()).filter(Boolean);const b=$('saveCustomerContact');b.disabled=true;try{const {error}=await db.rpc('update_customer_contact',{p_contract_id:c.contract_id,p_address:address,p_phone_numbers:phones});if(error)throw error;toast('Mijoz telefon va manzil ma’lumotlari saqlandi');closeModal();await loadCustomers()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
  if($('savePaymentPromise'))$('savePaymentPromise').onclick=async()=>{const due=$('promiseDueDate').value,note=$('promiseNote').value.trim(),b=$('savePaymentPromise');if(!due||note.length<3){toast('To‘lov sanasi va izohni kiriting',true);return}b.disabled=true;try{const {error}=await db.rpc('create_customer_payment_promise',{p_contract_id:c.contract_id,p_due_date:due,p_note:note});if(error)throw error;toast('To‘lov va’dasi saqlandi. Mas’ul xodimga eslatma belgilandi.');await openCustomer(c.contract_id);await loadReminders(false)}catch(e){toast(e.message,true)}finally{if($('savePaymentPromise'))$('savePaymentPromise').disabled=false}};
  document.querySelectorAll('[data-promise-complete]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const {error}=await db.rpc('complete_customer_payment_promise',{p_promise_id:b.dataset.promiseComplete});if(error)throw error;toast('To‘lov va’dasi bajarildi deb belgilandi');await openCustomer(c.contract_id);await loadReminders(false)}catch(e){toast(e.message,true);b.disabled=false}});
  if($('payFromDetail'))$('payFromDetail').onclick=()=>openPaymentModal(c);
