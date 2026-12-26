@@ -53,18 +53,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Future<void> _loadDetails() async {
-    if (_customer == null) {
-      setState(() {
-        _loading = true;
-        _loadError = null;
-      });
-    } else {
-      setState(() {
-        _loading = true;
-        _loadError = null;
-      });
-    }
-
+    _loading = true;
+    _loadError = null;
     try {
       final data = await widget.controller.customerDetails(widget.contractId);
       final rawCustomer = data['customer'];
@@ -107,7 +97,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
   }
 
-  void reload() => _loadDetails();
+  void reload() {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    _loadDetails();
+  }
 
   Future<void> showPayment(Customer customer) async {
     final amount = TextEditingController();
@@ -342,6 +338,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
               children: [
+                if (_loading)
+                  const LinearProgressIndicator(minHeight: 2),
                 Container(
                   padding: const EdgeInsets.all(17),
                   decoration: BoxDecoration(
@@ -457,9 +455,6 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             );
           },
         ),
-      );
-
-
       );
 
   String _paymentStatus(dynamic status) {
