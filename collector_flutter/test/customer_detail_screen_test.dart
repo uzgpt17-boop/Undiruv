@@ -52,10 +52,27 @@ void main() {
         expect(find.text('Mijoz kategoriyasi'), findsOneWidget);
         expect(find.text('Mahsulotlar'), findsOneWidget);
         expect(find.text('Joriy jami qarz'), findsOneWidget);
-        expect(find.text('To‘lovlar tarixi'), findsOneWidget);
-        expect(find.text('Qarz o‘zgarishlari'), findsOneWidget);
-        expect(find.text('To‘lov va’dalari'), findsOneWidget);
         expect(find.text('To‘lov kiritish'), findsOneWidget);
+
+        final scrollable = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          find.text('To‘lovlar tarixi'),
+          260,
+          scrollable: scrollable,
+        );
+        expect(find.text('To‘lovlar tarixi'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Qarz o‘zgarishlari'),
+          260,
+          scrollable: scrollable,
+        );
+        expect(find.text('Qarz o‘zgarishlari'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('To‘lov va’dalari'),
+          260,
+          scrollable: scrollable,
+        );
+        expect(find.text('To‘lov va’dalari'), findsOneWidget);
 
         controller.dispose();
       },
