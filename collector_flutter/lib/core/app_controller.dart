@@ -481,6 +481,7 @@ class AppController extends ChangeNotifier {
       throw Exception('To‘lov summasi 0 dan katta bo‘lishi kerak.');
     }
     final operationId = _uuid.v4();
+    final receivedAt = DateTime.now().toUtc().toIso8601String();
     final payload = {
       'contract_id': customer.contractId,
       'amount': amount,
@@ -492,12 +493,21 @@ class AppController extends ChangeNotifier {
       try {
         // The operation UUID makes a retry safe if the request reaches the
         // database but the network drops before the response reaches the app.
-        await db.rpc('record_customer_payment_offline', params: {
+        final paymentId = await db.rpc('record_customer_payment_offline', params: {
           'p_contract_id': customer.contractId,
           'p_amount': amount,
           'p_note': note.trim().isEmpty ? null : note.trim(),
           'p_operation_id': operationId,
         }).timeout(const Duration(seconds: 20));
+        await _cachePaymentRow(
+          id: paymentId?.toString() ?? 'local:$operationId',
+          operationId: operationId,
+          contractId: customer.contractId,
+          amount: amount,
+          note: note,
+          receivedAt: receivedAt,
+          status: 'collected',
+        );
         savedOnline = true;
       } catch (error) {
         // Database validation/permission errors must be shown to the user.
@@ -532,6 +542,15 @@ class AppController extends ChangeNotifier {
       'payment',
       payloadWithId(payload, operationId),
     );
+    await _cachePaymentRow(
+      id: 'local:$operationId',
+      operationId: operationId,
+      contractId: customer.contractId,
+      amount: amount,
+      note: note,
+      receivedAt: receivedAt,
+      status: 'pending_sync',
+    );
     await _applyLocalDebt(customer.contractId, -amount);
     pendingCount = await _local.pendingCount(profile!.userId);
     _notify();
@@ -539,6 +558,35 @@ class AppController extends ChangeNotifier {
   }
 
   JsonMap payloadWithId(JsonMap payload, String id) => {...payload, '_operation_id': id};
+
+  Future<void> _cachePaymentRow({
+    required String id,
+    required String operationId,
+    required String contractId,
+    required double amount,
+    required String note,
+    required String receivedAt,
+    required String status,
+  }) async {
+    final row = <String, dynamic>{
+      'id': id,
+      'contract_id': contractId,
+      'employee_id': profile!.userId,
+      'amount': amount,
+      'received_at': receivedAt,
+      'note': note.trim().isEmpty ? null : note.trim(),
+      'status': status,
+      'client_operation_id': operationId,
+    };
+    payments = [
+      row,
+      ...payments.where(
+        (payment) =>
+            payment['client_operation_id']?.toString() != operationId,
+      ),
+    ];
+    await _local.replaceRecords(profile!.userId, 'payments', payments);
+  }
 
   Future<void> _applyLocalDebt(String contractId, double delta) async {
     customers = customers.map((customer) {
