@@ -396,15 +396,71 @@ async function openCustomer(contractId){
   assign='<div class="field"><label>Mas’ul xodim</label><select id="customerAssignee"><option value="">Biriktirilmagan</option>'+staff.filter(s=>s.active&&s.role==='collector').map(s=>'<option value="'+s.user_id+'" '+(s.user_id===c.assigned_employee?'selected':'')+'>'+esc(s.full_name)+' · '+esc(s.login_name)+'</option>').join('')+'</select></div><button class="btn2" id="saveAssignment">Mas’ulni saqlash</button>';
  }
   const info=[['Shartnoma kodi',c.contract_id],['Mijozning F.I.Sh.',c.customer_name],['Mijoz kategoriyasi',c.category],['Shartnoma tuzilgan sana',c.contract_date],['Mahsulotlar / tovarlar',c.products],['Kechiktirilgan oylar',c.overdue_months],['Grafik bo‘yicha qarz',money(c.schedule_debt)],['Joriy jami qarz',money(c.current_debt)],['Oylik to‘lov miqdori',money(c.monthly_payment)],['Mas’ul yig‘uvchi',c.assigned_employee_name],['Telefon raqamlari',Array.isArray(c.phone_numbers)?c.phone_numbers.join(', '):''],['To‘liq manzil',c.address],['Excel / portfeldagi so‘nggi izoh',c.source_last_note],['Avvalgi portfel qarzi',money(c.last_portfolio_debt)],['Portfel oxirgi yangilangan vaqt',c.last_portfolio_imported_at?new Date(c.last_portfolio_imported_at).toLocaleString('uz-UZ'):''],['Kartochka oxirgi o‘zgargan vaqt',c.updated_at?new Date(c.updated_at).toLocaleString('uz-UZ'):''],['Mijoz holati',c.is_active?'Faol':'Faol emas']];
- const canEditContact=profile.role==='super_admin'||(profile.role==='collector'&&c.assigned_employee===profile.user_id);
- const contactEditor=canEditContact?'<div class="card" style="margin-top:14px"><h3 style="margin:0 0 10px">Mijoz ma’lumotlarini yangilash</h3><div class="field"><label>Telefon raqamlari (vergul bilan ajrating)</label><input id="editCustomerPhones" value="'+esc(Array.isArray(c.phone_numbers)?c.phone_numbers.join(', '):'')+'" placeholder="+998 90 123 45 67"></div><div class="field"><label>Manzil</label><textarea id="editCustomerAddress" rows="2" placeholder="Mijoz manzili">'+esc(c.address||'')+'</textarea></div><button id="saveCustomerContact">Ma’lumotlarni saqlash</button></div>':'';
+ const adminEditor=profile.role==='super_admin'?'<div class="card" style="margin-top:14px"><h3 style="margin:0 0 6px">Mijoz kartasini tahrirlash</h3><p class="hint">Shaxsiy va shartnoma ma’lumotlarini shu yerdan yangilang. Joriy qarz to‘lovlar va portfel importi orqali yuritiladi.</p>'+
+  '<div class="field"><label>Mijozning F.I.Sh.</label><input id="editCustomerName" value="'+esc(c.customer_name||'')+'" required></div>'+
+  '<div class="field"><label>Kategoriya</label><input id="editCustomerCategory" value="'+esc(c.category||'')+'" placeholder="Kategoriya"></div>'+
+  '<div class="field"><label>Shartnoma sanasi</label><input id="editCustomerDate" type="date" value="'+esc(c.contract_date||'')+'"></div>'+
+  '<div class="field"><label>Mahsulotlar / tovarlar</label><textarea id="editCustomerProducts" rows="2">'+esc(c.products||'')+'</textarea></div>'+
+  '<div class="field"><label>Kechiktirilgan oylar</label><input id="editCustomerOverdue" value="'+esc(c.overdue_months||'')+'"></div>'+
+  '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">'+
+   '<div class="field"><label>Grafik bo‘yicha qarz</label><input id="editCustomerScheduleDebt" type="number" min="0" step="0.01" value="'+(c.schedule_debt??'')+'"></div>'+
+   '<div class="field"><label>Oylik to‘lov</label><input id="editCustomerMonthlyPayment" type="number" min="0" step="0.01" value="'+(c.monthly_payment??'')+'"></div>'+
+  '</div>'+
+  '<div class="detail"><small>Joriy qarz (faqat ko‘rish)</small><strong>'+money(c.current_debt)+'</strong><p class="hint">Qarz tarixini saqlash uchun bu qiymatni to‘lovlar va portfel yangilanishi orqali o‘zgartiring.</p></div>'+
+  '<div class="field"><label>Telefon raqamlari (vergul yoki yangi qatordan ajrating)</label><input id="editCustomerPhones" value="'+esc(Array.isArray(c.phone_numbers)?c.phone_numbers.join(', '):'')+'" placeholder="+998 90 123 45 67"></div>'+
+  '<div class="field"><label>Manzil</label><textarea id="editCustomerAddress" rows="2" placeholder="Mijoz manzili">'+esc(c.address||'')+'</textarea></div>'+
+  '<div class="field"><label>Mijoz holati</label><select id="editCustomerActive"><option value="true" '+(c.is_active?'selected':'')+'>Faol</option><option value="false" '+(!c.is_active?'selected':'')+'>Faol emas</option></select></div>'+
+  '<button id="saveCustomerProfile">Mijoz ma’lumotlarini saqlash</button></div>':'';
+ const canEditContact=profile.role==='collector'&&c.assigned_employee===profile.user_id;
+ const contactEditor=canEditContact?'<div class="card" style="margin-top:14px"><h3 style="margin:0 0 10px">Telefon va manzilni yangilash</h3><div class="field"><label>Telefon raqamlari (vergul bilan ajrating)</label><input id="editCustomerPhones" value="'+esc(Array.isArray(c.phone_numbers)?c.phone_numbers.join(', '):'')+'" placeholder="+998 90 123 45 67"></div><div class="field"><label>Manzil</label><textarea id="editCustomerAddress" rows="2" placeholder="Mijoz manzili">'+esc(c.address||'')+'</textarea></div><button id="saveCustomerContact">Ma’lumotlarni saqlash</button></div>':'';
  const canEditPromise=profile.role==='super_admin'||(profile.role==='collector'&&c.assigned_employee===profile.user_id);
  const todayLocal=new Date(Date.now()+5*3600000).toISOString().slice(0,10);
  const promiseEditor=canEditPromise?'<div class="promise-box"><strong>Mijozning to‘lov va’dasi</strong><p class="hint">Mijoz qaysi kuni to‘lashini aytsa, sanani va kelishuv izohini kiriting. Eslatma mas’ul xodimga yuboriladi.</p><div class="promise-form"><div class="field"><label>To‘lov sanasi</label><input id="promiseDueDate" type="date" min="'+todayLocal+'" value="'+todayLocal+'"></div><div class="field"><label>Kelishuv izohi</label><textarea id="promiseNote" rows="2" placeholder="Masalan: 500 000 so‘mni tushdan keyin to‘laydi"></textarea></div><button id="savePaymentPromise" '+(!c.assigned_employee?'disabled':'')+'>To‘lov va’dasini saqlash</button></div>'+(!c.assigned_employee?'<p class="hint">Eslatma yaratishdan oldin mijozga yig‘uvchi xodim biriktiring.</p>':'')+'</div>':'';
  const promiseRows=promises.data||[];
  const promiseList='<div class="promise-box"><strong>To‘lov va’dalari tarixi</strong>'+(promiseRows.length?promiseRows.map(p=>'<div class="promise-item"><div class="reminder-top"><strong>'+new Date(p.due_date+'T00:00:00').toLocaleDateString('uz-UZ')+'</strong><span class="badge '+(p.status==='completed'?'':'amber')+'">'+(p.status==='completed'?'Bajarildi':p.status==='cancelled'?'Bekor qilingan':'Kutilmoqda')+'</span></div><p>'+esc(p.note)+'</p>'+(p.status==='pending'&&(profile.role==='super_admin'||p.employee_id===profile.user_id)?'<button class="btn2 btn-sm" data-promise-complete="'+p.id+'">Va’da bajarildi deb belgilash</button>':'')+'</div>').join(''):'<p class="hint">Hali to‘lov va’dasi kiritilmagan.</p>')+'</div>';
- showModal('Mijoz kartasi','<div class="details">'+info.map(x=>'<div class="detail"><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||'—')+'</strong></div>').join('')+'</div>'+contactEditor+promiseEditor+promiseList+'<div class="row" style="margin-top:14px"><strong>Mas’ul tayinlash</strong><span class="badge">'+(c.is_active?'Faol':'Faol emas')+'</span></div>'+assign+'<div class="row" style="margin-top:16px"><h3 style="margin:0">Qarz tarixi</h3>'+(profile.role!=='cashier'?'<button id="payFromDetail">To‘lov kiritish</button>':'')+'</div>'+(hist.data?.length?'<div class="tablebox" style="margin-top:8px"><table><thead><tr><th>Sana</th><th>Avval</th><th>Yangi qarz</th><th>Farq</th></tr></thead><tbody>'+hist.data.map(h=>'<tr><td>'+new Date(h.recorded_at).toLocaleDateString('uz-UZ')+'</td><td>'+money(h.previous_debt)+'</td><td>'+money(h.new_debt)+'</td><td>'+money(h.delta)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">Qarz tarixi hali yo‘q.</p>')+'<h3>To‘lovlar tarixi</h3>'+(pays.data?.length?'<div class="tablebox"><table><thead><tr><th>Sana</th><th>Summa</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>'+pays.data.map(p=>'<tr><td>'+new Date(p.received_at).toLocaleString('uz-UZ')+'</td><td>'+money(p.amount)+'</td><td>'+statusBadge(p.status)+'</td><td>'+esc(p.note||'')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">To‘lov kiritilmagan.</p>'));
- if($('saveCustomerContact'))$('saveCustomerContact').onclick=async()=>{const address=$('editCustomerAddress').value.trim();const phones=$('editCustomerPhones').value.split(/[;,\n]/).map(x=>x.trim()).filter(Boolean);const b=$('saveCustomerContact');b.disabled=true;try{const {error}=await db.rpc('update_customer_contact',{p_contract_id:c.contract_id,p_address:address,p_phone_numbers:phones});if(error)throw error;toast('Mijoz telefon va manzil ma’lumotlari saqlandi');closeModal();await loadCustomers()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
+ showModal('Mijoz kartasi','<div class="details">'+info.map(x=>'<div class="detail"><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||'—')+'</strong></div>').join('')+'</div>'+adminEditor+contactEditor+promiseEditor+promiseList+'<div class="row" style="margin-top:14px"><strong>Mas’ul tayinlash</strong><span class="badge">'+(c.is_active?'Faol':'Faol emas')+'</span></div>'+assign+'<div class="row" style="margin-top:16px"><h3 style="margin:0">Qarz tarixi</h3>'+(profile.role!=='cashier'?'<button id="payFromDetail">To‘lov kiritish</button>':'')+'</div>'+(hist.data?.length?'<div class="tablebox" style="margin-top:8px"><table><thead><tr><th>Sana</th><th>Avval</th><th>Yangi qarz</th><th>Farq</th></tr></thead><tbody>'+hist.data.map(h=>'<tr><td>'+new Date(h.recorded_at).toLocaleDateString('uz-UZ')+'</td><td>'+money(h.previous_debt)+'</td><td>'+money(h.new_debt)+'</td><td>'+money(h.delta)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">Qarz tarixi hali yo‘q.</p>')+'<h3>To‘lovlar tarixi</h3>'+(pays.data?.length?'<div class="tablebox"><table><thead><tr><th>Sana</th><th>Summa</th><th>Holat</th><th>Izoh</th></tr></thead><tbody>'+pays.data.map(p=>'<tr><td>'+new Date(p.received_at).toLocaleString('uz-UZ')+'</td><td>'+money(p.amount)+'</td><td>'+statusBadge(p.status)+'</td><td>'+esc(p.note||'')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="hint">To‘lov kiritilmagan.</p>'));
+ if($('saveCustomerProfile'))$('saveCustomerProfile').onclick=async()=>{
+  const b=$('saveCustomerProfile');
+  const customerName=$('editCustomerName').value.trim();
+  if(!customerName){toast('Mijozning F.I.Sh. maydoni bo‘sh bo‘lmasin',true);return}
+  const parseOptionalNumber=(raw,label)=>{
+   const valueText=raw.trim().replace(/\\s/g,'').replace(',','.');
+   if(!valueText)return null;
+   const value=Number(valueText);
+   if(!Number.isFinite(value)||value<0)throw new Error(label+' qiymatini 0 yoki undan yuqori kiriting');
+   return value;
+  };
+  let scheduleDebt,monthlyPayment;
+  try{
+   scheduleDebt=parseOptionalNumber($('editCustomerScheduleDebt').value,'Grafik bo‘yicha qarz');
+   monthlyPayment=parseOptionalNumber($('editCustomerMonthlyPayment').value,'Oylik to‘lov');
+  }catch(e){toast(e.message,true);return}
+  const phones=$('editCustomerPhones').value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
+  const payload={
+   customer_name:customerName,
+   category:$('editCustomerCategory').value.trim()||null,
+   contract_date:$('editCustomerDate').value||null,
+   products:$('editCustomerProducts').value.trim()||null,
+   overdue_months:$('editCustomerOverdue').value.trim()||null,
+   schedule_debt:scheduleDebt,
+   monthly_payment:monthlyPayment,
+   phone_numbers:phones,
+   address:$('editCustomerAddress').value.trim()||null,
+   is_active:$('editCustomerActive').value==='true',
+   updated_at:new Date().toISOString()
+  };
+  b.disabled=true;
+  try{
+   const {data,error}=await db.from('customers').update(payload).eq('contract_id',c.contract_id).select('contract_id').maybeSingle();
+   if(error)throw error;
+   if(!data)throw new Error('Mijoz yangilanmadi. Ruxsat yoki mijoz holatini tekshiring.');
+   toast('Mijoz kartasi muvaffaqiyatli yangilandi');
+   await loadCustomers();
+   await openCustomer(c.contract_id);
+  }catch(e){toast(e.message||'Mijozni yangilashda xatolik',true)}
+  finally{if($('saveCustomerProfile'))$('saveCustomerProfile').disabled=false}
+ };
+ if($('saveCustomerContact'))$('saveCustomerContact').onclick=async()=>{const address=$('editCustomerAddress').value.trim();const phones=$('editCustomerPhones').value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);const b=$('saveCustomerContact');b.disabled=true;try{const {error}=await db.rpc('update_customer_contact',{p_contract_id:c.contract_id,p_address:address,p_phone_numbers:phones});if(error)throw error;toast('Mijoz telefon va manzil ma’lumotlari saqlandi');closeModal();await loadCustomers()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
  if($('savePaymentPromise'))$('savePaymentPromise').onclick=async()=>{const due=$('promiseDueDate').value,note=$('promiseNote').value.trim(),b=$('savePaymentPromise');if(!due||note.length<3){toast('To‘lov sanasi va izohni kiriting',true);return}b.disabled=true;try{const {error}=await db.rpc('create_customer_payment_promise',{p_contract_id:c.contract_id,p_due_date:due,p_note:note});if(error)throw error;toast('To‘lov va’dasi saqlandi. Mas’ul xodimga eslatma belgilandi.');await openCustomer(c.contract_id);await loadReminders(false)}catch(e){toast(e.message,true)}finally{if($('savePaymentPromise'))$('savePaymentPromise').disabled=false}};
  document.querySelectorAll('[data-promise-complete]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const {error}=await db.rpc('complete_customer_payment_promise',{p_promise_id:b.dataset.promiseComplete});if(error)throw error;toast('To‘lov va’dasi bajarildi deb belgilandi');await openCustomer(c.contract_id);await loadReminders(false)}catch(e){toast(e.message,true);b.disabled=false}});
  if($('payFromDetail'))$('payFromDetail').onclick=()=>openPaymentModal(c);
