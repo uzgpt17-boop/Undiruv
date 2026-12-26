@@ -38,6 +38,14 @@ jobs:
           cache: true
           cache-key: flutter-3.50.0
 
+      # Keep the same signing certificate across internal APK releases so
+      # Android can update the installed app without an uninstall.
+      - name: Restore stable Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: undiruv-android-debug-signing-v1
+
       - name: Generate native Android platform
         working-directory: collector_flutter
         run: flutter create --platforms=android --org=uz.undiruv --project-name=collector --no-pub .
@@ -70,6 +78,13 @@ jobs:
       - name: Run tests
         working-directory: collector_flutter
         run: flutter test
+
+      - name: Set Android app version
+        working-directory: collector_flutter
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          sed -i "s/^version: .*/version: 1.0.${BUILD_NUMBER}+${BUILD_NUMBER}/" pubspec.yaml
 
       - name: Build installable Android APK
         working-directory: collector_flutter
