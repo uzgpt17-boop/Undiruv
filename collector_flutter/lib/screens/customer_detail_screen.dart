@@ -30,14 +30,17 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: const Text('To‘lov kiritish', style: TextStyle(fontWeight: FontWeight.w800)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(customer.customerName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('Qoldiq: ' + money(customer.currentDebt), style: const TextStyle(fontSize: 11, color: muted)),
+            const SizedBox(height: 3),
+            Text('Shartnoma: ' + customer.contractId, style: const TextStyle(fontSize: 10, color: muted)),
+            const SizedBox(height: 6),
+            Text('Qoldiq qarz: ' + money(customer.currentDebt), style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
             TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), autofocus: true, decoration: const InputDecoration(labelText: 'To‘lov summasi', hintText: '0')),
             const SizedBox(height: 10),
@@ -50,7 +53,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted) {
+      amount.dispose();
+      note.dispose();
+      return;
+    }
     final value = double.tryParse(amount.text.replaceAll(' ', '').replaceAll(',', '.'));
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('To‘lov summasini to‘g‘ri kiriting.')));
@@ -343,6 +350,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       case 'collected': return 'Xodimda';
       case 'handed_over': return 'Kassaga topshirilgan';
       case 'reversed': return 'Bekor qilingan';
+      case 'pending_sync': return 'Internet orqali yuborish kutilmoqda';
       default: return status?.toString() ?? '—';
     }
   }
