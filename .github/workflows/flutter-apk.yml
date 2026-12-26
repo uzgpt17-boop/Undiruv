@@ -37,6 +37,10 @@ jobs:
         working-directory: collector_flutter
         run: flutter create --platforms=android --org=uz.undiruv --project-name=collector --no-pub .
 
+      - name: Remove generated Flutter sample test
+        working-directory: collector_flutter
+        run: rm -f test/widget_test.dart
+
       - name: Configure Android app
         working-directory: collector_flutter
         shell: bash
