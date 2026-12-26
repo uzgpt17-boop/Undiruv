@@ -333,7 +333,7 @@ class AppController extends ChangeNotifier {
           'p_category': null,
           'p_limit': 60,
           'p_offset': 0,
-        });
+        }).timeout(const Duration(seconds: 6));
         final rows = (response as List)
             .map((item) => Map<String, dynamic>.from(item as Map))
             .toList();
@@ -367,7 +367,7 @@ class AppController extends ChangeNotifier {
           String label,
         ) async {
           try {
-            final rows = await load();
+            final rows = await load().timeout(const Duration(seconds: 8));
             return rows
                 .map((row) => Map<String, dynamic>.from(row))
                 .toList();
