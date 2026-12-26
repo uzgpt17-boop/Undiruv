@@ -1,9 +1,0 @@
-{
-  "appId": "uz.undiruv.collector",
-  "appName": "UNDIRUV Yiguvchi",
-  "webDir": "www",
-  "bundledWebRuntime": false,
-  "android": {
-    "allowMixedContent": false
-  }
-}
