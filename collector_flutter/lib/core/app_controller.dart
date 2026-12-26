@@ -320,6 +320,26 @@ class AppController extends ChangeNotifier {
     return values;
   }
 
+  Future<void> _cacheCustomer(Customer customer) async {
+    final index = customers.indexWhere(
+      (item) => item.contractId.trim() == customer.contractId.trim(),
+    );
+    if (index >= 0) {
+      final updated = [...customers];
+      updated[index] = customer;
+      customers = updated;
+    } else {
+      customers = [...customers, customer];
+    }
+    if (profile != null) {
+      await _local.replaceRecords(
+        profile!.userId,
+        'customers',
+        customers.map((item) => item.toJson()).toList(),
+      );
+    }
+  }
+
   Future<JsonMap> customerDetails(String contractId) async {
     // Start with the already-loaded, RLS-filtered customer list. This makes
     // opening a card independent from a second search request.
@@ -336,22 +356,14 @@ class AppController extends ChangeNotifier {
         final row = await db
             .from('customers')
             .select('*')
-            .eq('contract_id', contractId)
+            .eq('contract_id', contractId.trim())
             .limit(1)
             .maybeSingle()
             .timeout(const Duration(seconds: 10));
         if (row != null) {
-          customer = Customer.fromJson(Map<String, dynamic>.from(row));
-          customers = customers
-              .map((item) => item.contractId == contractId ? customer! : item)
-              .toList();
-          if (profile != null) {
-            await _local.replaceRecords(
-              profile!.userId,
-              'customers',
-              customers.map((item) => item.toJson()).toList(),
-            );
-          }
+          final fetchedCustomer = Customer.fromJson(Map<String, dynamic>.from(row));
+          customer = fetchedCustomer;
+          await _cacheCustomer(fetchedCustomer);
         }
       } catch (error) {
         lookupErrors.add('Mijoz jadvalidan olish: ${error.toString()}');
@@ -376,17 +388,9 @@ class AppController extends ChangeNotifier {
                 .where((row) => row['contract_id']?.toString().trim() == contractId.trim())
                 .firstOrNull;
             if (match != null) {
-              customer = Customer.fromJson(match);
-              customers = customers
-                  .map((item) => item.contractId == contractId ? customer! : item)
-                  .toList();
-              if (profile != null) {
-                await _local.replaceRecords(
-                  profile!.userId,
-                  'customers',
-                  customers.map((item) => item.toJson()).toList(),
-                );
-              }
+              final fetchedCustomer = Customer.fromJson(match);
+              customer = fetchedCustomer;
+              await _cacheCustomer(fetchedCustomer);
             }
           } else {
             lookupErrors.add('Mijoz qidiruv xizmati kutilmagan javob qaytardi.');
@@ -471,8 +475,10 @@ class AppController extends ChangeNotifier {
   }
 
   Future<bool> recordPayment(Customer customer, double amount, String note) async {
-    if (amount <= 0 || amount > customer.currentDebt) {
-      throw Exception('To‘lov summasi 0 dan katta va joriy qarzdan oshmasligi kerak.');
+    // Match the web flow: the server applies greatest(0, current_debt - amount).
+    // Do not reject a payment only because it is larger than the remaining debt.
+    if (amount <= 0 || !amount.isFinite) {
+      throw Exception('To‘lov summasi 0 dan katta bo‘lishi kerak.');
     }
     final operationId = _uuid.v4();
     final payload = {
@@ -480,23 +486,53 @@ class AppController extends ChangeNotifier {
       'amount': amount,
       'note': note.trim(),
     };
+
+    var savedOnline = false;
     if (online) {
       try {
+        // The operation UUID makes a retry safe if the request reaches the
+        // database but the network drops before the response reaches the app.
         await db.rpc('record_customer_payment_offline', params: {
           'p_contract_id': customer.contractId,
           'p_amount': amount,
           'p_note': note.trim().isEmpty ? null : note.trim(),
           'p_operation_id': operationId,
-        });
-        await refreshAll();
-        return true;
-      } catch (e) {
-        online = await _probeNetwork();
-        if (online) rethrow;
+        }).timeout(const Duration(seconds: 20));
+        savedOnline = true;
+      } catch (error) {
+        // Database validation/permission errors must be shown to the user.
+        // Transport errors are queued with the same idempotency key so a
+        // later retry cannot record the same payment twice.
+        if (error is SocketException ||
+            error is HttpException ||
+            error is TimeoutException) {
+          online = await _probeNetwork();
+        } else {
+          rethrow;
+        }
       }
     }
-    await _local.enqueue(profile!.userId, 'payment', payloadWithId(payload, operationId));
-    _applyLocalDebt(customer.contractId, -amount);
+
+    if (savedOnline) {
+      await _applyLocalDebt(customer.contractId, -amount);
+      // A successful payment must remain successful even when a separate
+      // dashboard/portfolio refresh fails afterwards.
+      try {
+        await refreshAll();
+      } catch (refreshError) {
+        errorMessage =
+            'To‘lov serverga saqlandi, lekin ma’lumotlarni yangilashda xatolik: $refreshError';
+        _notify();
+      }
+      return true;
+    }
+
+    await _local.enqueue(
+      profile!.userId,
+      'payment',
+      payloadWithId(payload, operationId),
+    );
+    await _applyLocalDebt(customer.contractId, -amount);
     pendingCount = await _local.pendingCount(profile!.userId);
     _notify();
     return false;
@@ -504,11 +540,21 @@ class AppController extends ChangeNotifier {
 
   JsonMap payloadWithId(JsonMap payload, String id) => {...payload, '_operation_id': id};
 
-  void _applyLocalDebt(String contractId, double delta) {
-    customers = customers.map((c) {
-      return c.contractId == contractId ? c.copyWith(currentDebt: (c.currentDebt + delta).clamp(0, double.infinity).toDouble()) : c;
+  Future<void> _applyLocalDebt(String contractId, double delta) async {
+    customers = customers.map((customer) {
+      return customer.contractId.trim() == contractId.trim()
+          ? customer.copyWith(
+              currentDebt: (customer.currentDebt + delta)
+                  .clamp(0, double.infinity)
+                  .toDouble(),
+            )
+          : customer;
     }).toList();
-    _local.replaceRecords(profile!.userId, 'customers', customers.map((c) => c.toJson()).toList());
+    await _local.replaceRecords(
+      profile!.userId,
+      'customers',
+      customers.map((customer) => customer.toJson()).toList(),
+    );
   }
 
   Future<void> syncPending() async {
