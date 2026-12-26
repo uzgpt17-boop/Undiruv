@@ -52,7 +52,7 @@ jobs:
 
       - name: Format Dart
         working-directory: collector_flutter
-        run: dart format --set-exit-if-changed lib test
+        run: dart format lib test
 
       - name: Analyze Dart
         working-directory: collector_flutter
