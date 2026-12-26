@@ -16,6 +16,7 @@ class CustomerDetailScreen extends StatefulWidget {
 class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Customer? _customer;
   bool _loading = true;
+  bool _savingPayment = false;
   bool _offline = false;
   String? _loadError;
   List<JsonMap> _history = const [];
@@ -99,6 +100,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   void reload() {
     setState(() {
+      _customer = _findCachedCustomer() ?? _customer;
       _loading = true;
       _loadError = null;
     });
@@ -106,6 +108,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Future<void> showPayment(Customer customer) async {
+    if (_savingPayment) return;
     final amount = TextEditingController();
     final note = TextEditingController();
     final ok = await showDialog<bool>(
@@ -140,10 +143,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       return;
     }
     final value = double.tryParse(amount.text.replaceAll(' ', '').replaceAll(',', '.'));
-    if (value == null || value <= 0) {
+    if (value == null || value <= 0 || !value.isFinite) {
+      amount.dispose();
+      note.dispose();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('To‘lov summasini to‘g‘ri kiriting.')));
       return;
     }
+    setState(() => _savingPayment = true);
     try {
       final synced = await widget.controller.recordPayment(customer, value, note.text);
       if (!mounted) return;
@@ -156,6 +162,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     } finally {
       amount.dispose();
       note.dispose();
+      if (mounted) setState(() => _savingPayment = false);
     }
   }
 
@@ -371,7 +378,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 Row(children: [
-                  Expanded(child: _ActionButton(icon: Icons.payments_outlined, label: 'To‘lov kiritish', onTap: () => showPayment(customer))),
+                  Expanded(child: _ActionButton(
+                    icon: _savingPayment ? Icons.hourglass_top_rounded : Icons.payments_outlined,
+                    label: _savingPayment ? 'Saqlanmoqda...' : 'To‘lov kiritish',
+                    onTap: _savingPayment ? null : () => showPayment(customer),
+                  )),
                   const SizedBox(width: 8),
                   Expanded(child: _ActionButton(icon: Icons.event_note_outlined, label: 'Va’da yozish', onTap: () => showPromise(customer))),
                 ]),
@@ -472,7 +483,7 @@ class _ActionButton extends StatelessWidget {
   const _ActionButton({required this.icon, required this.label, required this.onTap});
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => FilledButton.icon(
         onPressed: onTap,
