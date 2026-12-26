@@ -336,12 +336,16 @@ class AppController extends ChangeNotifier {
     // blocks the detail screen, so keep this single-row refresh in memory.
   }
 
-  Future<JsonMap> customerDetails(String contractId) async {
-    // Start with the already-loaded, RLS-filtered customer list. This makes
-    // opening a card independent from a second search request.
-    Customer? customer = customers
-        .where((item) => item.contractId.trim() == contractId.trim())
-        .firstOrNull;
+  Future<JsonMap> customerDetails(
+    String contractId, {
+    Customer? initialCustomer,
+  }) async {
+    // The tapped customer is passed directly from the visible, RLS-filtered
+    // portfolio row. Opening its profile never depends on a second lookup.
+    Customer? customer = initialCustomer ??
+        customers
+            .where((item) => item.contractId.trim() == contractId.trim())
+            .firstOrNull;
     final lookupErrors = <String>[];
 
     if (online) {
