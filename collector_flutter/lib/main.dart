@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/app_controller.dart';
 import 'screens/home_screen.dart';
@@ -11,6 +12,21 @@ const Color muted = Color(0xFF777E87);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Intl locale data is not initialized automatically in a native Flutter app.
+  // The customer card displays dates and currency using Uzbek locale data.
+  await initializeDateFormatting('uz_UZ');
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('UNDIRUV Flutter framework error: ${details.exceptionAsString()}');
+    debugPrintStack(stackTrace: details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    debugPrint('UNDIRUV uncaught async error: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    return true;
+  };
 
   // Never leave a broken widget subtree looking like a blank white page.
   // Show a readable diagnostic fallback and keep the route recoverable.
