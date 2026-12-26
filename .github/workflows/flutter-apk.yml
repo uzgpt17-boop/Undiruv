@@ -1,0 +1,78 @@
+name: Build UNDIRUV Flutter APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'collector_flutter/**'
+      - '.github/workflows/flutter-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0
+
+      - name: Generate native Android platform
+        working-directory: collector_flutter
+        run: flutter create --platforms=android --org=uz.undiruv --project-name=collector --no-pub .
+
+      - name: Configure Android app
+        working-directory: collector_flutter
+        shell: bash
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
+          sed -i 's/android:label="collector"/android:label="UNDIRUV Yig‘uvchi"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || \
+            sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
+      - name: Resolve packages
+        working-directory: collector_flutter
+        run: flutter pub get
+
+      - name: Format Dart
+        working-directory: collector_flutter
+        run: dart format --set-exit-if-changed lib test
+
+      - name: Analyze Dart
+        working-directory: collector_flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run tests
+        working-directory: collector_flutter
+        run: flutter test
+
+      - name: Build installable Android APK
+        working-directory: collector_flutter
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL=https://uxdecunmivoynvikubjv.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable__--yNM4rl6-eWeggCMYDxg_2szZqrik
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UNDIRUV-Yiguvchi-Android-APK
+          path: collector_flutter/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
