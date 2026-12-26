@@ -87,7 +87,7 @@
     if (node) node.textContent = pending ? pending + ' ta sinxronlash kutilmoqda' : 'Hammasi sinxron';
   }
   async function cacheAssignedCustomers() {
-    if (!navigator.onLine || !window.profile || profile.role !== 'collector') return;
+    if (!navigator.onLine || !profile || profile.role !== 'collector') return;
     const rows = [];
     let from = 0, pageSize = 1000;
     while (true) {
@@ -241,6 +241,7 @@
     if (logout) logout.addEventListener('click', () => clearAll().catch(() => {}), true);
     statusBanner();
     if (navigator.onLine && profile && profile.role === 'collector') syncPendingOperations().catch(() => {});
+    setInterval(() => { if (navigator.onLine && profile && profile.role === 'collector') syncPendingOperations().catch(() => {}); }, 45000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => bootOfflineLayer().catch(e => console.error(e)));
   else bootOfflineLayer().catch(e => console.error(e));
