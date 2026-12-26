@@ -321,33 +321,112 @@ class AppController extends ChangeNotifier {
   }
 
   Future<JsonMap> customerDetails(String contractId) async {
-    final customer = customers.where((c) => c.contractId == contractId).firstOrNull;
+    Customer? customer =
+        customers.where((item) => item.contractId == contractId).firstOrNull;
+
     if (online) {
+      // The assigned-customer RPC is the same RLS-aware source used by the
+      // customer list. Do not depend on a separate direct table lookup here.
       try {
-        final data = await db.from('customers').select('*').eq('contract_id', contractId).maybeSingle();
-        if (data == null) throw Exception('Mijoz topilmadi yoki sizga biriktirilmagan.');
-        final result = await Future.wait([
-          db.from('customer_debt_history').select('*').eq('contract_id', contractId).order('recorded_at', ascending: false).limit(20),
-          db.from('payments').select('id,amount,received_at,status,note').eq('contract_id', contractId).order('received_at', ascending: false).limit(20),
-          db.from('customer_payment_promises').select('id,employee_id,due_date,note,status,created_at,completed_at').eq('contract_id', contractId).order('created_at', ascending: false).limit(20),
+        final response = await db.rpc('search_customers_filtered', params: {
+          'p_search': contractId,
+          'p_category': null,
+          'p_limit': 60,
+          'p_offset': 0,
+        });
+        final rows = (response as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        final match = rows
+            .where((row) => row['contract_id']?.toString() == contractId)
+            .firstOrNull;
+        if (match != null) {
+          final latestCustomer = Customer.fromJson(match);
+          customer = latestCustomer;
+          customers = customers
+              .map((item) =>
+                  item.contractId == contractId ? latestCustomer : item)
+              .toList();
+          if (profile != null) {
+            await _local.replaceRecords(
+              profile!.userId,
+              'customers',
+              customers.map((item) => item.toJson()).toList(),
+            );
+          }
+        }
+      } catch (_) {
+        // A cached assigned-customer record still lets the card open safely.
+      }
+
+      if (customer != null) {
+        final warnings = <String>[];
+
+        Future<List<JsonMap>> readRows(
+          Future<List<Map<String, dynamic>>> Function() load,
+          String label,
+        ) async {
+          try {
+            final rows = await load();
+            return rows
+                .map((row) => Map<String, dynamic>.from(row))
+                .toList();
+          } catch (_) {
+            warnings.add(label);
+            return <JsonMap>[];
+          }
+        }
+
+        final result = await Future.wait<List<JsonMap>>([
+          readRows(
+            () => db
+                .from('customer_debt_history')
+                .select('*')
+                .eq('contract_id', contractId)
+                .order('recorded_at', ascending: false)
+                .limit(20),
+            'qarz tarixi',
+          ),
+          readRows(
+            () => db
+                .from('payments')
+                .select('id,amount,received_at,status,note')
+                .eq('contract_id', contractId)
+                .order('received_at', ascending: false)
+                .limit(20),
+            'to‘lovlar tarixi',
+          ),
+          readRows(
+            () => db
+                .from('customer_payment_promises')
+                .select('id,employee_id,due_date,note,status,created_at,completed_at')
+                .eq('contract_id', contractId)
+                .order('created_at', ascending: false)
+                .limit(20),
+            'to‘lov va’dalari',
+          ),
         ]);
+
         return {
-          'customer': Customer.fromJson(Map<String, dynamic>.from(data)),
-          'history': (result[0] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-          'payments': (result[1] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-          'promises': (result[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
+          'customer': customer,
+          'history': result[0],
+          'payments': result[1],
+          'promises': result[2],
+          'warnings': warnings,
           'offline': false,
         };
-      } catch (_) {
-        if (customer == null) rethrow;
       }
     }
-    if (customer == null) throw Exception('Bu mijoz offline portfelda topilmadi.');
+
+    if (customer == null) {
+      throw Exception('Mijoz ma’lumoti topilmadi. Ro‘yxatni yangilab qayta urinib ko‘ring.');
+    }
     return {
       'customer': customer,
       'history': const <JsonMap>[],
       'payments': payments.where((p) => p['contract_id'] == contractId).toList(),
       'promises': promises.where((p) => p['contract_id'] == contractId).toList(),
+      'warnings': const <String>[],
       'offline': true,
     };
   }
