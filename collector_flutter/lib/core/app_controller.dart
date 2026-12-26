@@ -342,10 +342,9 @@ class AppController extends ChangeNotifier {
   }) async {
     // The tapped customer is passed directly from the visible, RLS-filtered
     // portfolio row. Opening its profile never depends on a second lookup.
-    Customer? customer = initialCustomer ??
-        customers
-            .where((item) => item.contractId.trim() == contractId.trim())
-            .firstOrNull;
+    Customer? customer = customers
+        .where((item) => item.contractId.trim() == contractId.trim())
+        .firstOrNull ?? initialCustomer;
     final lookupErrors = <String>[];
 
     if (online) {
