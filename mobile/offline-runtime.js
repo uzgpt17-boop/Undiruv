@@ -86,6 +86,18 @@
     const node = document.getElementById('offlinePendingCount');
     if (node) node.textContent = pending ? pending + ' ta sinxronlash kutilmoqda' : 'Hammasi sinxron';
   }
+  async function backendReachable() {
+    if (!navigator.onLine) return false;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const response = await fetch(SUPABASE_URL + '/auth/v1/health', {
+        method: 'GET', headers: { apikey: SUPABASE_KEY }, cache: 'no-store', signal: controller.signal
+      });
+      clearTimeout(timer);
+      return response.ok || response.status < 500;
+    } catch (_) { return false; }
+  }
   async function cacheAssignedCustomers() {
     if (!navigator.onLine || !profile || profile.role !== 'collector') return;
     const rows = [];
@@ -184,7 +196,9 @@
     originalOpenCustomer = openCustomer; originalOpenPaymentModal = openPaymentModal;
 
     enter = async function (u) {
-      if (navigator.onLine) {
+      const hasNetwork = await backendReachable();
+      onlineMode = hasNetwork;
+      if (hasNetwork) {
         await originalEnter(u);
         if (profile && profile.role === 'collector') {
           await store('meta', 'readwrite', os => os.put({ key: 'profile', value: profile, user_id: u.id, cached_at: new Date().toISOString() }));
