@@ -223,9 +223,21 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               children: [
                 Container(
                   padding: const EdgeInsets.all(17),
-                  decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(19)),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF172554), Color(0xFF4338CA), Color(0xFF0F766E)]),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: const [BoxShadow(color: Color(0x334338CA), blurRadius: 22, offset: Offset(0, 10))],
+                  ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(customer.contractId, style: const TextStyle(color: Color(0xFFB9C0C8), fontSize: 11, fontWeight: FontWeight.w700)),
+                    Row(children: [
+                      const Icon(Icons.verified_user_rounded, color: Color(0xFFBAE6FD), size: 15),
+                      const SizedBox(width: 7),
+                      const Text('MIJOZ PROFILI', style: TextStyle(color: Color(0xFFBAE6FD), fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.w900)),
+                      const Spacer(),
+                      Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)), child: Text(customer.isActive ? 'FAOL' : 'FAOL EMAS', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800))),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(customer.contractId, style: const TextStyle(color: Color(0xFFDDEAFE), fontSize: 11, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 7),
                     Text(customer.customerName, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 15),
@@ -271,12 +283,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 const _SectionTitle('Mijoz haqida'),
                 const SizedBox(height: 8),
                 _InfoCard(items: [
-                  ('Kategoriya', customer.category),
+                  ('Shartnoma kodi', customer.contractId),
+                  ('Mijozning F.I.Sh.', customer.customerName),
+                  ('Mijoz kategoriyasi', customer.category),
                   ('Shartnoma sanasi', dateUz(customer.contractDate)),
                   ('Mahsulotlar', customer.products),
                   ('Kechiktirilgan oylar', customer.overdueMonths),
                   ('Grafik bo‘yicha qarz', customer.scheduleDebt == null ? null : money(customer.scheduleDebt)),
-                  ('Oylik to‘lov', customer.monthlyPayment == null ? null : money(customer.monthlyPayment)),
+                  ('Joriy jami qarz', money(customer.currentDebt)),
+                  ('Oylik to‘lov miqdori', customer.monthlyPayment == null ? null : money(customer.monthlyPayment)),
                   ('Mas’ul yig‘uvchi', customer.assignedEmployeeName),
                   ('Telefon raqamlari', customer.phoneNumbers.isEmpty ? null : customer.phoneNumbers.join(', ')),
                   ('To‘liq manzil', customer.address),
@@ -354,23 +369,32 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800));
 }
 
+IconData _infoIcon(int index) {
+  const icons = [Icons.confirmation_number_outlined, Icons.person_outline_rounded, Icons.category_outlined, Icons.event_outlined, Icons.shopping_bag_outlined, Icons.hourglass_bottom_rounded, Icons.account_balance_wallet_outlined, Icons.payments_outlined, Icons.calendar_month_outlined, Icons.badge_outlined, Icons.phone_outlined, Icons.location_on_outlined, Icons.notes_rounded, Icons.history_rounded, Icons.cloud_sync_outlined, Icons.update_rounded, Icons.toggle_on_outlined];
+  return icons[index % icons.length];
+}
+
 class _InfoCard extends StatelessWidget {
   const _InfoCard({required this.items});
   final List<(String, String?)> items;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE4E8F4)), borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x0D172554), blurRadius: 16, offset: Offset(0, 5))]),
         child: Column(children: items.asMap().entries.map((entry) {
           final item = entry.value;
           final value = (item.$2 == null || item.$2!.trim().isEmpty || item.$2 == '—')
               ? '—'
               : item.$2!;
+          const palette = [Color(0xFF4F46E5), Color(0xFF0891B2), Color(0xFF059669), Color(0xFFD97706), Color(0xFFDB2777)];
+          final accent = palette[entry.key % palette.length];
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 4, child: Text(item.$1, style: const TextStyle(fontSize: 11, color: muted))),
-              const SizedBox(width: 12),
-              Expanded(flex: 6, child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+              Container(width: 29, height: 29, decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(9)), child: Icon(_infoIcon(entry.key), size: 15, color: accent)),
+              const SizedBox(width: 10),
+              Expanded(flex: 5, child: Padding(padding: const EdgeInsets.only(top: 5), child: Text(item.$1, style: const TextStyle(fontSize: 11, color: Color(0xFF667085), fontWeight: FontWeight.w600)))),
+              const SizedBox(width: 8),
+              Expanded(flex: 6, child: Padding(padding: const EdgeInsets.only(top: 5), child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontSize: 11, color: Color(0xFF172033), fontWeight: FontWeight.w800)))),
             ]),
           );
         }).toList()),
