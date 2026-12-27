@@ -72,6 +72,11 @@ class AppController extends ChangeNotifier {
 
   List<Customer> customers = [];
   List<JsonMap> payments = [];
+  List<JsonMap> monthPayments = [];
+  List<JsonMap> dailyPlans = [];
+  List<JsonMap> todayTasks = [];
+  JsonMap? lastPaymentReceipt;
+  String? dashboardDataWarning;
   List<JsonMap> notifications = [];
   List<JsonMap> promises = [];
   List<JsonMap> handovers = [];
@@ -224,6 +229,11 @@ class AppController extends ChangeNotifier {
       profile = null;
       customers = [];
       payments = [];
+      monthPayments = [];
+      dailyPlans = [];
+      todayTasks = [];
+      lastPaymentReceipt = null;
+      dashboardDataWarning = null;
       notifications = [];
       promises = [];
       handovers = [];
@@ -241,6 +251,9 @@ class AppController extends ChangeNotifier {
         .where((c) => c.isActive)
         .toList();
     payments = await _local.readRecords(userId, 'payments');
+    monthPayments = await _local.readRecords(userId, 'month_payments');
+    dailyPlans = await _local.readRecords(userId, 'daily_plans');
+    todayTasks = await _local.readRecords(userId, 'today_tasks');
     notifications = await _local.readRecords(userId, 'notifications');
     promises = await _local.readRecords(userId, 'promises');
     handovers = await _local.readRecords(userId, 'handovers');
@@ -305,8 +318,68 @@ class AppController extends ChangeNotifier {
       promises = (fetched[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       handovers = (fetched[3] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
+      // Dashboard datasets are optional: their query failures must not block
+      // the collector's core portfolio and payment screens.
+      dashboardDataWarning = null;
+      final now = DateTime.now();
+      final monthStart = DateTime(now.year, now.month, 1);
+      final nextMonthStart = DateTime(now.year, now.month + 1, 1);
+      final todayKey = DateTime(now.year, now.month, now.day).toIso8601String().split('T').first;
+      final monthStartKey = monthStart.toIso8601String().split('T').first;
+      final nextMonthStartKey = nextMonthStart.toIso8601String().split('T').first;
+      try {
+        final rows = await db
+            .from('payments')
+            .select('id,contract_id,employee_id,amount,received_at,note,status,client_operation_id')
+            .eq('employee_id', userId)
+            .gte('received_at', monthStart.toUtc().toIso8601String())
+            .lt('received_at', nextMonthStart.toUtc().toIso8601String())
+            .order('received_at', ascending: false)
+            .limit(1000);
+        monthPayments = rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        if (monthPayments.length == 1000) {
+          dashboardDataWarning = 'Oylik ko‘rsatkichlar oxirgi 1 000 ta to‘lov yozuvi asosida hisoblanmoqda.';
+        }
+      } catch (error) {
+        monthPayments = payments.where((row) {
+          final date = DateTime.tryParse(row['received_at']?.toString() ?? '')?.toLocal();
+          return date != null && !date.isBefore(monthStart) && date.isBefore(nextMonthStart);
+        }).toList();
+        dashboardDataWarning = 'Oylik to‘lovlarni alohida yuklash amalga oshmadi: $error';
+      }
+      try {
+        final rows = await db
+            .from('collection_daily_plans')
+            .select('id,monthly_plan_id,employee_id,plan_date,target_amount,actual_amount,weight,is_locked')
+            .eq('employee_id', userId)
+            .gte('plan_date', monthStartKey)
+            .lt('plan_date', nextMonthStartKey)
+            .order('plan_date', ascending: true)
+            .limit(100);
+        dailyPlans = rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } catch (error) {
+        dailyPlans = [];
+        dashboardDataWarning ??= 'Kunlik rejalar yuklanmadi: $error';
+      }
+      try {
+        final rows = await db
+            .from('collection_tasks')
+            .select('id,contract_id,employee_id,task_date,due_at,expected_amount,priority,status,result_code,result_note,completed_at')
+            .eq('employee_id', userId)
+            .eq('task_date', todayKey)
+            .order('priority', ascending: true)
+            .limit(100);
+        todayTasks = rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } catch (error) {
+        todayTasks = [];
+        dashboardDataWarning ??= 'Bugungi vazifalar yuklanmadi: $error';
+      }
+
       await Future.wait([
         _local.replaceRecords(userId, 'payments', payments),
+        _local.replaceRecords(userId, 'month_payments', monthPayments),
+        _local.replaceRecords(userId, 'daily_plans', dailyPlans),
+        _local.replaceRecords(userId, 'today_tasks', todayTasks),
         _local.replaceRecords(userId, 'notifications', notifications),
         _local.replaceRecords(userId, 'promises', promises),
         _local.replaceRecords(userId, 'handovers', handovers),
@@ -598,6 +671,7 @@ class AppController extends ChangeNotifier {
       'status': status,
       'client_operation_id': operationId,
     };
+    lastPaymentReceipt = Map<String, dynamic>.from(row);
     payments = [
       row,
       ...payments.where(
@@ -605,7 +679,17 @@ class AppController extends ChangeNotifier {
             payment['client_operation_id']?.toString() != operationId,
       ),
     ];
-    await _local.replaceRecords(profile!.userId, 'payments', payments);
+    monthPayments = [
+      row,
+      ...monthPayments.where(
+        (payment) =>
+            payment['client_operation_id']?.toString() != operationId,
+      ),
+    ];
+    await Future.wait([
+      _local.replaceRecords(profile!.userId, 'payments', payments),
+      _local.replaceRecords(profile!.userId, 'month_payments', monthPayments),
+    ]);
   }
 
   Future<void> _applyLocalDebt(String contractId, double delta) async {
