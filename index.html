@@ -559,7 +559,7 @@ async function loadStaffAnalytics(){
   const taskTotal=ranked.reduce((sum,x)=>sum+x.tasks,0);
   const taskDone=ranked.reduce((sum,x)=>sum+x.tasksDone,0);
   const max=Math.max(1,...ranked.map(x=>x.total));
-  const cards='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:14px">'+
+  const cards='<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:14px">'+
     '<div class="card"><small>30 kunlik undirish</small><div class="num">'+money(total)+'</div></div>'+
     '<div class="card"><small>Faol yig‘uvchilar</small><div class="num">'+plain(active)+'</div></div>'+
     '<div class="card"><small>To‘lovlar soni</small><div class="num">'+plain(paymentRows.length)+'</div></div>'+
