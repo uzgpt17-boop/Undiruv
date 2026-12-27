@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_controller.dart';
 import '../core/models.dart';
@@ -162,10 +163,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     try {
       final synced = await widget.controller.recordPayment(customer, value, note.text);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(synced ? 'To‘lov serverga saqlandi.' : 'To‘lov telefonga saqlandi. Internet qaytganda yuboriladi.'),
-      ));
-      reload();
+      final receipt = widget.controller.lastPaymentReceipt == null
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(widget.controller.lastPaymentReceipt!);
+      await _showPaymentReceipt(customer, receipt, synced);
+      if (mounted) reload();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
     } finally {
@@ -173,6 +175,116 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       note.dispose();
       if (mounted) setState(() => _savingPayment = false);
     }
+  }
+
+
+  Future<void> _showPaymentReceipt(
+    Customer customer,
+    JsonMap receipt,
+    bool synced,
+  ) async {
+    final paymentId = receipt['id']?.toString() ?? '—';
+    final operationId = receipt['client_operation_id']?.toString() ?? '—';
+    final amount = receipt['amount'] is num
+        ? (receipt['amount'] as num).toDouble()
+        : double.tryParse(receipt['amount']?.toString() ?? '') ?? 0;
+    final receivedAt = dateTimeUz(receipt['received_at']);
+    final offline = !synced ||
+        receipt['status']?.toString() == 'pending_sync' ||
+        paymentId.startsWith('local:');
+    final receiptText = [
+      'UNDIRUV PRO — TO‘LOV CHEKI',
+      'Holat: ${offline ? 'Telefon xotirasida · sinxronlash kutilmoqda' : 'Serverda tasdiqlangan'}',
+      'Mijoz: ${customer.customerName}',
+      'Shartnoma: ${customer.contractId}',
+      'Summa: ${money(amount)}',
+      'Sana: $receivedAt',
+      'To‘lov ID: $paymentId',
+      'Amaliyot ID: $operationId',
+      if ((receipt['note'] ?? '').toString().trim().isNotEmpty)
+        'Izoh: ${receipt['note']}',
+      if (offline)
+        'Eslatma: Bu vaqtinchalik mahalliy chek. Serverga yetkazilgach, sinxronlash holatini tekshiring.',
+    ].join('\n');
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(children: [
+          Icon(
+            offline ? Icons.cloud_upload_outlined : Icons.verified_rounded,
+            color: offline ? const Color(0xFF9A6700) : const Color(0xFF15803D),
+          ),
+          const SizedBox(width: 9),
+          const Expanded(child: Text('To‘lov cheki', style: TextStyle(fontWeight: FontWeight.w800))),
+        ]),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: offline ? const Color(0xFFFFF7E6) : const Color(0xFFECFDF3),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Text(
+                  offline ? 'OFFLINE · SINXRONLASH KUTILMOQDA' : 'SERVER TOMONIDAN TASDIQLANGAN',
+                  style: TextStyle(
+                    color: offline ? const Color(0xFF815B16) : const Color(0xFF166534),
+                    fontWeight: FontWeight.w900,
+                    fontSize: 10,
+                    letterSpacing: .4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(customer.customerName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text('Shartnoma: ${customer.contractId}', style: const TextStyle(fontSize: 11, color: muted)),
+              const SizedBox(height: 13),
+              const Text('TO‘LOV SUMMASI', style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              const SizedBox(height: 3),
+              Text(money(amount), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 12),
+              _ReceiptLine(label: 'Sana va vaqt', value: receivedAt),
+              _ReceiptLine(label: 'To‘lov identifikatori', value: paymentId),
+              _ReceiptLine(label: 'Amaliyot identifikatori', value: operationId),
+              if ((receipt['note'] ?? '').toString().trim().isNotEmpty)
+                _ReceiptLine(label: 'Izoh', value: receipt['note'].toString()),
+              if (offline)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Bu mahalliy vaqtinchalik chek. Internetga ulangach, ilova to‘lovni avtomatik yuboradi. Keyin serverdagi holatini qayta tekshiring.',
+                    style: TextStyle(fontSize: 10, color: Color(0xFF815B16)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: receiptText));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Chek matni nusxalandi.')),
+                );
+              }
+            },
+            icon: const Icon(Icons.copy_rounded, size: 17),
+            label: const Text('Nusxalash'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Yopish'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> showPromise(Customer customer) async {
@@ -486,6 +598,29 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       default: return status?.toString() ?? '—';
     }
   }
+}
+
+
+class _ReceiptLine extends StatelessWidget {
+  const _ReceiptLine({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 10, color: muted))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SelectableText(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _ActionButton extends StatelessWidget {
