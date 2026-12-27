@@ -230,12 +230,12 @@ class CollectorDashboardPage extends StatelessWidget {
                     const SizedBox(height: 9),
                     Text(money(todayCollected), style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 5),
-                    Text('\${todayRows.length} ta to‘lov · \${controller.online ? 'Online' : 'Offline rejim'}',
+                    Text('${todayRows.length} ta to‘lov · ${controller.online ? 'Online' : 'Offline rejim'}',
                       style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 11)),
                     const SizedBox(height: 16),
                     Row(children: [
                       const Expanded(child: Text('Kunlik reja bajarilishi', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
-                      Text(plan > 0 ? '\${(progress * 100).toStringAsFixed(1)}%' : 'Reja kiritilmagan',
+                      Text(plan > 0 ? '${(progress * 100).toStringAsFixed(1)}%' : 'Reja kiritilmagan',
                         style: const TextStyle(color: Color(0xFFDCFCE7), fontSize: 11, fontWeight: FontWeight.w800)),
                     ]),
                     const SizedBox(height: 7),
@@ -249,7 +249,7 @@ class CollectorDashboardPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 7),
-                    Text(plan > 0 ? 'Reja: \${money(plan)} · Qolgan: \${money((plan - todayCollected).clamp(0, double.infinity))}' :
+                    Text(plan > 0 ? 'Reja: ${money(plan)} · Qolgan: ${money((plan - todayCollected).clamp(0, double.infinity))}' :
                       'Kunlik reja administrator tomonidan belgilanmagan.',
                       style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 10)),
                   ]),
@@ -316,7 +316,7 @@ class CollectorDashboardPage extends StatelessWidget {
                 const SizedBox(height: 18),
                 Row(children: [
                   const Expanded(child: Text('Bugungi vazifalar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                  Text('\${tasks.length} ta', style: const TextStyle(fontSize: 10, color: muted)),
+                  Text('${tasks.length} ta', style: const TextStyle(fontSize: 10, color: muted)),
                 ]),
                 const SizedBox(height: 9),
                 if (tasks.isEmpty)
@@ -347,10 +347,10 @@ class CollectorDashboardPage extends StatelessWidget {
                               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(customer?.customerName ?? contract, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                                 const SizedBox(height: 3),
-                                Text('\${contract.isEmpty ? 'Shartnoma ko‘rsatilmagan' : contract} · \${task['priority'] ?? 'normal'} ustuvorlik',
+                                Text('${contract.isEmpty ? 'Shartnoma ko‘rsatilmagan' : contract} · ${task['priority'] ?? 'normal'} ustuvorlik',
                                   style: const TextStyle(fontSize: 10, color: muted)),
                                 if ((task['expected_amount'] != null) && _amount(task['expected_amount']) > 0)
-                                  Text('Kutilayotgan tushum: \${money(_amount(task['expected_amount']))}',
+                                  Text('Kutilayotgan tushum: ${money(_amount(task['expected_amount']))}',
                                     style: const TextStyle(fontSize: 10, color: Color(0xFF166534), fontWeight: FontWeight.w700)),
                               ])),
                               const Icon(Icons.chevron_right_rounded, color: muted),
@@ -363,7 +363,7 @@ class CollectorDashboardPage extends StatelessWidget {
                 const SizedBox(height: 14),
                 Row(children: [
                   const Expanded(child: Text('Keyingi ishlar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                  Text('\${duePromises.length} ta muddati kelgan', style: const TextStyle(fontSize: 10, color: muted)),
+                  Text('${duePromises.length} ta muddati kelgan', style: const TextStyle(fontSize: 10, color: muted)),
                 ]),
                 const SizedBox(height: 8),
                 if (duePromises.isEmpty)
@@ -377,7 +377,7 @@ class CollectorDashboardPage extends StatelessWidget {
                       tileColor: Colors.white,
                       shape: RoundedRectangleBorder(side: const BorderSide(color: line), borderRadius: BorderRadius.circular(13)),
                       title: Text(customer?.customerName ?? contract, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                      subtitle: Text('Muddat: \${promise['due_date'] ?? '—'} · \${promise['note'] ?? ''}',
+                      subtitle: Text('Muddat: ${promise['due_date'] ?? '—'} · ${promise['note'] ?? ''}',
                         maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: muted)),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: customer == null ? null : () => Navigator.of(context).push(MaterialPageRoute(
