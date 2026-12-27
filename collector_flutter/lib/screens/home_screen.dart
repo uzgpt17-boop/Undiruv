@@ -16,7 +16,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int index = 0;
-  final titles = const ['Mijozlar', 'To‘lovlar', 'Kassa topshirish', 'Eslatmalar'];
+  final titles = const ['Bugun', 'Mijozlar', 'To‘lovlar', 'Kassa topshirish', 'Eslatmalar'];
 
   void showProfile() {
     final p = widget.controller.profile;
@@ -79,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = [
+      CollectorDashboardPage(controller: widget.controller),
       CustomersPage(controller: widget.controller),
       PaymentsPage(controller: widget.controller),
       CashHandoverPage(controller: widget.controller),
@@ -138,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: index,
         onDestinationSelected: (value) => setState(() => index = value),
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard_rounded), label: 'Bugun'),
           NavigationDestination(icon: Icon(Icons.people_alt_outlined), selectedIcon: Icon(Icons.people_alt_rounded), label: 'Mijozlar'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments_rounded), label: 'To‘lovlar'),
           NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet_rounded), label: 'Kassa'),
@@ -146,6 +148,248 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+
+class CollectorDashboardPage extends StatelessWidget {
+  const CollectorDashboardPage({super.key, required this.controller});
+  final AppController controller;
+
+  double _amount(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().replaceAll(',', '.') ?? '') ?? 0;
+  }
+
+  DateTime? _localDate(dynamic value) => DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+
+  bool _sameDay(DateTime? value, DateTime day) =>
+      value != null && value.year == day.year && value.month == day.month && value.day == day.day;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+          final monthStart = DateTime(now.year, now.month, 1);
+          final monthRows = controller.monthPayments.isNotEmpty
+              ? controller.monthPayments
+              : controller.payments.where((row) {
+                  final date = _localDate(row['received_at']);
+                  return date != null && !date.isBefore(monthStart);
+                }).toList();
+          final todayRows = controller.payments.where((row) =>
+              row['status'] != 'reversed' && _sameDay(_localDate(row['received_at']), today)).toList();
+          final todayCollected = todayRows.fold<double>(0, (sum, row) => sum + _amount(row['amount']));
+          final monthCollected = monthRows.where((row) => row['status'] != 'reversed')
+              .fold<double>(0, (sum, row) => sum + _amount(row['amount']));
+          final totalDebt = controller.customers.fold<double>(0, (sum, customer) => sum + customer.currentDebt);
+          final duePromises = controller.promises.where((row) {
+            if (row['status'] != 'pending') return false;
+            final date = DateTime.tryParse(row['due_date']?.toString() ?? '');
+            return date != null && !date.isAfter(today);
+          }).toList();
+          final todayKey = today.toIso8601String().split('T').first;
+          final plan = controller.dailyPlans.where((row) => row['plan_date']?.toString() == todayKey)
+              .fold<double>(0, (sum, row) => sum + _amount(row['target_amount']));
+          final monthPlan = controller.dailyPlans.fold<double>(0, (sum, row) => sum + _amount(row['target_amount']));
+          final progress = plan > 0 ? (todayCollected / plan).clamp(0.0, 1.0) : 0.0;
+          final pendingPayments = controller.payments.where((row) => row['status'] == 'pending_sync').length;
+          final tasks = controller.todayTasks;
+          final customerByContract = {for (final customer in controller.customers) customer.contractId: customer};
+          final weekTotals = List<double>.generate(7, (index) {
+            final day = today.subtract(Duration(days: 6 - index));
+            return controller.payments.where((row) =>
+              row['status'] != 'reversed' && _sameDay(_localDate(row['received_at']), day))
+                .fold<double>(0, (sum, row) => sum + _amount(row['amount']));
+          });
+          var maxWeek = 1.0;
+          for (final value in weekTotals) {
+            if (value > maxWeek) maxWeek = value;
+          }
+
+          return RefreshIndicator(
+            color: ink,
+            onRefresh: controller.refreshAll,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(17),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF092A1B), Color(0xFF14532D), Color(0xFF1F2937)],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('BUGUNGI NATIJA', style: TextStyle(color: Color(0xFFB7E4C7), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+                    const SizedBox(height: 9),
+                    Text(money(todayCollected), style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 5),
+                    Text('\${todayRows.length} ta to‘lov · \${controller.online ? 'Online' : 'Offline rejim'}',
+                      style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 11)),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      const Expanded(child: Text('Kunlik reja bajarilishi', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
+                      Text(plan > 0 ? '\${(progress * 100).toStringAsFixed(1)}%' : 'Reja kiritilmagan',
+                        style: const TextStyle(color: Color(0xFFDCFCE7), fontSize: 11, fontWeight: FontWeight.w800)),
+                    ]),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withValues(alpha: .16),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF86EFAC)),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(plan > 0 ? 'Reja: \${money(plan)} · Qolgan: \${money((plan - todayCollected).clamp(0, double.infinity))}' :
+                      'Kunlik reja administrator tomonidan belgilanmagan.',
+                      style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 10)),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: _MetricCard(title: 'Jami qarzdorlik', value: money(totalDebt), icon: Icons.account_balance_wallet_outlined, small: true)),
+                  const SizedBox(width: 9),
+                  Expanded(child: _MetricCard(title: 'Oylik tushum', value: money(monthCollected), icon: Icons.calendar_month_outlined, small: true)),
+                ]),
+                const SizedBox(height: 9),
+                Row(children: [
+                  Expanded(child: _MetricCard(title: 'Bugungi vazifalar', value: tasks.length.toString(), icon: Icons.assignment_outlined)),
+                  const SizedBox(width: 9),
+                  Expanded(child: _MetricCard(title: 'Muddati kelgan va’dalar', value: duePromises.length.toString(), icon: Icons.event_busy_outlined)),
+                ]),
+                const SizedBox(height: 9),
+                Row(children: [
+                  Expanded(child: _MetricCard(title: 'Sinxronlash kutilmoqda', value: pendingPayments.toString(), icon: Icons.cloud_upload_outlined)),
+                  const SizedBox(width: 9),
+                  Expanded(child: _MetricCard(title: 'Oylik reja', value: monthPlan > 0 ? money(monthPlan) : 'Belgilanmagan', icon: Icons.flag_outlined, small: true)),
+                ]),
+                const SizedBox(height: 18),
+                Row(children: [
+                  const Expanded(child: Text('Oxirgi 7 kun', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                  Text(money(weekTotals.fold<double>(0, (sum, value) => sum + value)),
+                    style: const TextStyle(fontSize: 10, color: muted, fontWeight: FontWeight.w700)),
+                ]),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 15, 12, 10),
+                  decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(16)),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: List.generate(7, (index) {
+                      final day = today.subtract(Duration(days: 6 - index));
+                      final value = weekTotals[index];
+                      return Expanded(child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(value > 0 ? money(value) : '—', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 8, color: muted, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 5),
+                          Container(
+                            height: 70 * (value / maxWeek).clamp(.035, 1.0),
+                            decoration: BoxDecoration(
+                              color: index == 6 ? const Color(0xFF15803D) : const Color(0xFF94A3B8),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(day.day.toString().padLeft(2, '0'), style: const TextStyle(fontSize: 9, color: muted)),
+                        ]),
+                      ));
+                    }),
+                  ),
+                ),
+                if (controller.dashboardDataWarning != null) ...[
+                  const SizedBox(height: 12),
+                  Container(padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(color: const Color(0xFFFFF7E6), borderRadius: BorderRadius.circular(12)),
+                    child: Text(controller.dashboardDataWarning!, style: const TextStyle(fontSize: 10, color: Color(0xFF815B16)))),
+                ],
+                const SizedBox(height: 18),
+                Row(children: [
+                  const Expanded(child: Text('Bugungi vazifalar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                  Text('\${tasks.length} ta', style: const TextStyle(fontSize: 10, color: muted)),
+                ]),
+                const SizedBox(height: 9),
+                if (tasks.isEmpty)
+                  const _EmptyState(icon: Icons.task_alt_rounded, title: 'Bugungi vazifa topilmadi', subtitle: 'Yangi vazifalar administrator tomonidan biriktirilganda shu yerda chiqadi.')
+                else
+                  ...tasks.take(8).map((task) {
+                    final contract = task['contract_id']?.toString() ?? '';
+                    final customer = customerByContract[contract];
+                    final status = task['status']?.toString() ?? 'new';
+                    final done = status == 'completed';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: customer == null ? null : () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => CustomerDetailScreen(controller: controller, contractId: contract, initialCustomer: customer),
+                          )),
+                          child: Container(
+                            padding: const EdgeInsets.all(13),
+                            decoration: BoxDecoration(border: Border.all(color: line), borderRadius: BorderRadius.circular(14)),
+                            child: Row(children: [
+                              Icon(done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                color: done ? const Color(0xFF15803D) : const Color(0xFF9A6700), size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(customer?.customerName ?? contract, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 3),
+                                Text('\${contract.isEmpty ? 'Shartnoma ko‘rsatilmagan' : contract} · \${task['priority'] ?? 'normal'} ustuvorlik',
+                                  style: const TextStyle(fontSize: 10, color: muted)),
+                                if ((task['expected_amount'] != null) && _amount(task['expected_amount']) > 0)
+                                  Text('Kutilayotgan tushum: \${money(_amount(task['expected_amount']))}',
+                                    style: const TextStyle(fontSize: 10, color: Color(0xFF166534), fontWeight: FontWeight.w700)),
+                              ])),
+                              const Icon(Icons.chevron_right_rounded, color: muted),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                const SizedBox(height: 14),
+                Row(children: [
+                  const Expanded(child: Text('Keyingi ishlar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                  Text('\${duePromises.length} ta muddati kelgan', style: const TextStyle(fontSize: 10, color: muted)),
+                ]),
+                const SizedBox(height: 8),
+                if (duePromises.isEmpty)
+                  const _EmptyState(icon: Icons.event_available_outlined, title: 'Muddati kelgan va’da yo‘q', subtitle: 'Yangi to‘lov va’dalari shu yerda nazorat qilinadi.')
+                else
+                  ...duePromises.take(5).map((promise) {
+                    final contract = promise['contract_id']?.toString() ?? '';
+                    final customer = customerByContract[contract];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      tileColor: Colors.white,
+                      shape: RoundedRectangleBorder(side: const BorderSide(color: line), borderRadius: BorderRadius.circular(13)),
+                      title: Text(customer?.customerName ?? contract, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      subtitle: Text('Muddat: \${promise['due_date'] ?? '—'} · \${promise['note'] ?? ''}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: muted)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: customer == null ? null : () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => CustomerDetailScreen(controller: controller, contractId: contract, initialCustomer: customer),
+                      )),
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
+      );
 }
 
 class CustomersPage extends StatefulWidget {
